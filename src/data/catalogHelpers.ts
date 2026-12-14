@@ -215,3 +215,18 @@ export function validateContactInput(input: {
   }
   return { valid: true };
 }
+
+export const DEFAULT_DOCUMENT_TITLE = 'Pico Tools — Free PDF, Image, AI & File Tools';
+
+export function findToolBySlug(tools: ToolSpec[], slug?: string | null): ToolSpec | undefined {
+  if (!slug) return undefined;
+  const normalized = slug.trim().toLowerCase();
+  if (!normalized) return undefined;
+  return tools.find((tool) => tool.id.toLowerCase() === normalized);
+}
+
+export function getDocumentTitleForTool(tool?: ToolSpec | null): string {
+  if (!tool) return DEFAULT_DOCUMENT_TITLE;
+  return `${tool.brand} — ${tool.title} | Pico Tools`;
+}
+

@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HERO_TOOLS, TOOLS } from './tools';
 import {
+  DEFAULT_DOCUMENT_TITLE,
   filterTools,
+  findToolBySlug,
+  getDocumentTitleForTool,
   getToolCatalogGroup,
   validateContactInput,
 } from './catalogHelpers';
@@ -10,6 +13,36 @@ import {
 test('TOOLS exposes 50 tools and HERO_TOOLS preserves 14 spiral slots', () => {
   assert.equal(TOOLS.length, 50);
   assert.equal(HERO_TOOLS.length, 14);
+});
+
+test('every tool has a unique clean permalink route matching /tools/:toolSlug', () => {
+  const routes = new Set<string>();
+  for (const tool of TOOLS) {
+    assert.equal(tool.route, `/tools/${tool.id}`);
+    assert.equal(routes.has(tool.route), false);
+    routes.add(tool.route);
+  }
+  assert.equal(routes.size, 50);
+});
+
+test('findToolBySlug resolves tool slugs cleanly and ignores unknown slugs', () => {
+  assert.equal(findToolBySlug(TOOLS, 'word-counter')?.id, 'word-counter');
+  assert.equal(findToolBySlug(TOOLS, 'MERGE-PDF')?.id, 'merge-pdf');
+  assert.equal(findToolBySlug(TOOLS, '  json-formatter  ')?.id, 'json-formatter');
+  assert.equal(findToolBySlug(TOOLS, 'non-existent-tool'), undefined);
+  assert.equal(findToolBySlug(TOOLS, undefined), undefined);
+});
+
+test('getDocumentTitleForTool returns tool-specific tab titles and homepage default', () => {
+  assert.equal(getDocumentTitleForTool(null), DEFAULT_DOCUMENT_TITLE);
+  assert.equal(getDocumentTitleForTool(undefined), DEFAULT_DOCUMENT_TITLE);
+
+  const wordCounter = findToolBySlug(TOOLS, 'word-counter');
+  assert.ok(wordCounter);
+  assert.equal(
+    getDocumentTitleForTool(wordCounter),
+    'Word Counter — Readability & Keyword Density | Pico Tools'
+  );
 });
 
 test('getToolCatalogGroup assigns every tool to a valid catalog group', () => {

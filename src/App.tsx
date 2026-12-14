@@ -1,8 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  Link,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useParams,
+} from 'react-router-dom';
 import { AuthModal } from './components/AuthModal';
 import { ToolWorkspace } from './components/ToolWorkspace';
 import { ToolCardThumbnail, WebsiteSections } from './components/WebsiteSections';
-import { CATALOG_FILTER_TABS, CatalogGroup } from './data/catalogHelpers';
+import {
+  CATALOG_FILTER_TABS,
+  CatalogGroup,
+  findToolBySlug,
+  getDocumentTitleForTool,
+} from './data/catalogHelpers';
 import { HERO_TOOLS, TOOLS, ToolSpec } from './data/tools';
 import {
   AppAccountUser,
@@ -53,20 +67,19 @@ function getInitialFavorites(): string[] {
   return [];
 }
 
-function getInitialOpenIndex(): number | null {
-  if (typeof window === 'undefined') return null;
-  const match = window.location.pathname.match(/^\/tools\/([^/]+)\/?$/);
-  if (!match) return null;
-  const idx = TOOLS.findIndex((t) => t.id === match[1]);
-  return idx >= 0 ? idx : null;
-}
+function PicoToolsShell() {
+  const { toolSlug } = useParams<{ toolSlug?: string }>();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const routeTool = useMemo(() => findToolBySlug(TOOLS, toolSlug) ?? null, [toolSlug]);
+  const openIndex = routeTool ? routeTool.index : null;
+  const routeSurface = (location.state as { surface?: 'hero' | 'modal' } | null)?.surface;
 
-export default function App() {
   const [theme, setTheme] = useState<'dark' | 'light'>(getInitialTheme);
   const [targetProgress, setTargetProgress] = useState(0);
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [openIndex, setOpenIndex] = useState<number | null>(getInitialOpenIndex);
-  const [openSurface, setOpenSurface] = useState<'hero' | 'modal'>('hero');
+  const [activeIndex, setActiveIndex] = useState(() =>
+    routeTool && routeTool.index < HERO_TOOLS.length ? routeTool.index : 0
+  );
   const [indexOpen, setIndexOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
   const [emailCopied, setEmailCopied] = useState(false);
@@ -106,6 +119,7 @@ export default function App() {
   const snapTimerRef = useRef<number | null>(null);
   const touchingRef = useRef(false);
   const returnScrollYRef = useRef<number | null>(null);
+  const prevOpenIndexRef = useRef<number | null>(openIndex);
   const activeIndexRef = useRef(activeIndex);
   const openIndexRef = useRef(openIndex);
   const indexOpenRef = useRef(indexOpen);
@@ -115,9 +129,28 @@ export default function App() {
   indexOpenRef.current = indexOpen;
   authModalOpenRef.current = authModalMode !== null;
 
+  const effectiveSurface: 'hero' | 'modal' =
+    openIndex !== null &&
+    openIndex < HERO_TOOLS.length &&
+    routeSurface !== 'modal' &&
+    !webglFailed
+      ? 'hero'
+      : 'modal';
   const isHeroCaseOpen =
-    openIndex !== null && openIndex < HERO_TOOLS.length && openSurface === 'hero';
+    openIndex !== null && openIndex < HERO_TOOLS.length && effectiveSurface === 'hero';
   const isModalCaseOpen = openIndex !== null && !isHeroCaseOpen;
+
+  // Redirect invalid tool slugs cleanly back to homepage
+  useEffect(() => {
+    if (toolSlug && !routeTool) {
+      navigate('/', { replace: true });
+    }
+  }, [toolSlug, routeTool, navigate]);
+
+  // Dynamically update document.title whenever a tool permalink is opened or closed
+  useLayoutEffect(() => {
+    document.title = getDocumentTitleForTool(routeTool);
+  }, [routeTool]);
 
   // Subscribe to Firebase Auth & HttpOnly server session state
   useEffect(() => {
@@ -281,7 +314,7 @@ export default function App() {
     [reducedMotion]
   );
 
-  // Open any of the 40 tools cleanly in the 3D hero case or split-pane catalog modal
+  // Open any of the 50 tools via its dedicated react-router-dom permalink URL
   const openTool = useCallback(
     (idx: number, preferredSurface?: 'hero' | 'modal') => {
       const wrapped = mod(idx, TOOLS.length);
@@ -309,53 +342,33 @@ export default function App() {
 
       setIndexOpen(false);
       setContactOpen(false);
-      setOpenSurface(nextSurface);
-      setOpenIndex(wrapped);
-      if (nextSurface === 'hero' && wrapped < HERO_TOOLS.length) {
-        setActiveIndex(wrapped);
-        scrollToIndex(wrapped, true);
-      }
-      if (window.location.pathname !== TOOLS[wrapped].route) {
-        window.history.pushState({ toolIndex: wrapped }, '', TOOLS[wrapped].route);
-      }
+      navigate(TOOLS[wrapped].route, { state: { surface: nextSurface } });
     },
-    [scrollToIndex]
+    [navigate]
   );
 
   const closeTool = useCallback(() => {
-    setOpenIndex(null);
-    setOpenSurface('hero');
-    if (window.location.pathname !== '/') {
-      window.history.pushState({}, '', '/');
+    setIndexOpen(false);
+    setContactOpen(false);
+    if (location.pathname !== '/') {
+      navigate('/');
     }
-    if (returnScrollYRef.current !== null) {
+  }, [location.pathname, navigate]);
+
+  // Sync hero scroll alignment when route opens a hero tool, and restore scroll on close
+  useEffect(() => {
+    const prevOpen = prevOpenIndexRef.current;
+    prevOpenIndexRef.current = openIndex;
+
+    if (openIndex !== null && openIndex < HERO_TOOLS.length && effectiveSurface === 'hero') {
+      setActiveIndex(openIndex);
+      scrollToIndex(openIndex, true);
+    } else if (prevOpen !== null && openIndex === null && returnScrollYRef.current !== null) {
       const targetY = returnScrollYRef.current;
       returnScrollYRef.current = null;
       window.scrollTo({ top: targetY, behavior: 'auto' });
     }
-  }, []);
-
-  // Sync browser back/forward navigation
-  useEffect(() => {
-    const onPopState = () => {
-      const idx = getInitialOpenIndex();
-      setOpenIndex(idx);
-      if (idx !== null && idx < HERO_TOOLS.length) {
-        setActiveIndex(idx);
-        scrollToIndex(idx, true);
-      }
-    };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, [scrollToIndex]);
-
-  // Initial deep-link scroll alignment
-  useEffect(() => {
-    if (openIndex !== null && openIndex < HERO_TOOLS.length) {
-      scrollToIndex(openIndex, true);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [openIndex, effectiveSurface, scrollToIndex]);
 
   // Scroll listener + snap settle (guarded against active mobile touch dragging)
   useEffect(() => {
@@ -710,18 +723,18 @@ export default function App() {
             ) : (
               <div className="vx-fallback" aria-label="Featured Pico Tools utilities">
                 {HERO_TOOLS.map((t) => (
-                  <button
+                  <Link
                     key={t.id}
-                    type="button"
+                    to={t.route}
+                    state={{ surface: 'modal' }}
                     className="vx-fallback-card"
                     style={{ backgroundColor: t.color, color: t.ink }}
-                    onClick={() => openTool(t.index)}
                   >
                     <div className="flex h-full flex-col justify-between p-6 text-left">
                       <span className="text-sm font-bold opacity-75">{t.category}</span>
                       <span className="text-3xl font-extrabold tracking-tight">{t.brand}</span>
                     </div>
-                  </button>
+                  </Link>
                 ))}
               </div>
             )}
@@ -729,19 +742,17 @@ export default function App() {
 
           {/* 2. Top bar with Category Header + Sign In */}
           <header className="vx-head">
-            <a
-              href="/"
+            <Link
+              to="/"
               className="vx-wordmark"
-              onClick={(e) => {
-                e.preventDefault();
-                closeTool();
+              onClick={() => {
                 setIndexOpen(false);
                 setContactOpen(false);
                 scrollToIndex(0);
               }}
             >
               Pico Tools
-            </a>
+            </Link>
             <p className="vx-tagline">{TOOLS.length} free PDF, image, AI, dev &amp; security tools</p>
 
             <nav className="vx-nav" aria-label="Primary categories and navigation">
@@ -1175,9 +1186,10 @@ export default function App() {
           >
             <div ref={indexListRef} className="vx-index-list">
               {TOOLS.map((t, i) => (
-                <button
+                <Link
                   key={t.id}
-                  type="button"
+                  to={t.route}
+                  state={{ surface: t.index < HERO_TOOLS.length ? 'hero' : 'modal' }}
                   tabIndex={indexOpen ? 0 : -1}
                   className={`vx-index-row ${t.index === activeIndex ? 'is-current' : ''}`}
                   style={{ '--i': Math.min(i, 16) } as React.CSSProperties}
@@ -1187,7 +1199,10 @@ export default function App() {
                   onFocus={() => {
                     if (t.index < HERO_TOOLS.length) scrollToIndex(t.index);
                   }}
-                  onClick={() => openTool(t.index)}
+                  onClick={() => {
+                    setIndexOpen(false);
+                    setContactOpen(false);
+                  }}
                 >
                   <span className="vx-idx-num">{String(i + 1).padStart(2, '0')}</span>
                   <span
@@ -1198,7 +1213,7 @@ export default function App() {
                   <span className="vx-idx-brand">{t.brand}</span>
                   <span className="vx-idx-title">{t.title}</span>
                   <span className="vx-idx-cat">{t.category}</span>
-                </button>
+                </Link>
               ))}
             </div>
           </div>
@@ -1211,7 +1226,6 @@ export default function App() {
         selectedGroup={selectedGroup}
         onSelectGroup={setSelectedGroup}
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-        onOpenTool={(idx) => openTool(idx, 'modal')}
         onScrollToHero={() => {
           closeTool();
           scrollToIndex(0, false);
@@ -1355,5 +1369,16 @@ export default function App() {
         onServerAuthSuccess={handleServerAuthSuccess}
       />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/" element={<PicoToolsShell />} />
+      <Route path="/tools/:toolSlug" element={<PicoToolsShell />} />
+      <Route path="/:toolSlug" element={<PicoToolsShell />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   );
 }

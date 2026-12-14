@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   CATALOG_FILTER_TABS,
   CatalogGroup,
@@ -7,7 +8,7 @@ import {
   filterTools,
   validateContactInput,
 } from '../data/catalogHelpers';
-import { ToolId, ToolSpec } from '../data/tools';
+import { ToolSpec } from '../data/tools';
 import { AppAccountUser, FIREBASE_PROJECT_ID, UserRecentRun } from '../lib/firebase';
 import { ApiHtmlFallbackError, safeFetchJson } from '../lib/safeFetch';
 
@@ -17,7 +18,6 @@ interface WebsiteSectionsProps {
   selectedGroup: CatalogGroup;
   onSelectGroup: (group: CatalogGroup) => void;
   onToggleTheme: () => void;
-  onOpenTool: (index: number) => void;
   onScrollToHero: () => void;
   user: AppAccountUser | null;
   favorites: string[];
@@ -241,7 +241,6 @@ export function WebsiteSections({
   selectedGroup,
   onSelectGroup,
   onToggleTheme,
-  onOpenTool,
   onScrollToHero,
   user,
   favorites,
@@ -284,11 +283,6 @@ export function WebsiteSections({
     () => filterTools(tools, selectedGroup, query, savedOnly ? favorites : undefined),
     [tools, selectedGroup, query, savedOnly, favorites]
   );
-
-  const openById = (toolId: ToolId) => {
-    const match = tools.find((t) => t.id === toolId);
-    if (match) onOpenTool(match.index);
-  };
 
   function handleHeaderCategoryClick(groupId: CatalogGroup) {
     setSavedOnly(false);
@@ -445,18 +439,16 @@ export function WebsiteSections({
                           const targetTool = tools.find((t) => t.id === run.toolId);
                           if (!targetTool) return null;
                           return (
-                            <button
+                            <Link
                               key={`${run.toolId}-${run.at}`}
-                              type="button"
+                              to={targetTool.route}
+                              state={{ surface: 'modal' }}
                               className="tw-user-recent-btn"
-                              onClick={() => {
-                                setUserMenuOpen(false);
-                                onOpenTool(targetTool.index);
-                              }}
+                              onClick={() => setUserMenuOpen(false)}
                             >
                               <span>{run.brand}</span>
                               <span aria-hidden="true">↗</span>
-                            </button>
+                            </Link>
                           );
                         })}
                       </div>
@@ -643,7 +635,14 @@ export function WebsiteSections({
                 const isFav = favorites.includes(tool.id);
                 return (
                   <article key={tool.id} className="tw-card">
-                    <ToolCardThumbnail tool={tool} />
+                    <Link
+                      to={tool.route}
+                      state={{ surface: 'modal' }}
+                      className="tw-card-thumb-link block"
+                      aria-label={`Open ${tool.brand}`}
+                    >
+                      <ToolCardThumbnail tool={tool} />
+                    </Link>
 
                     <div className="tw-card-body">
                       <div className="tw-card-toprow">
@@ -667,7 +666,15 @@ export function WebsiteSections({
                         </button>
                       </div>
 
-                      <h3 className="tw-card-title">{tool.brand}</h3>
+                      <h3 className="tw-card-title">
+                        <Link
+                          to={tool.route}
+                          state={{ surface: 'modal' }}
+                          className="tw-card-title-link"
+                        >
+                          {tool.brand}
+                        </Link>
+                      </h3>
                       <p className="tw-card-subtitle">{tool.title}</p>
                       <p className="tw-card-desc">{tool.description}</p>
 
@@ -676,14 +683,14 @@ export function WebsiteSections({
                           <span className="tw-card-metric-val">{tool.stats[0].value}</span>
                           <span className="tw-card-metric-lbl">{tool.stats[0].label}</span>
                         </div>
-                        <button
-                          type="button"
+                        <Link
+                          to={tool.route}
+                          state={{ surface: 'modal' }}
                           className="tw-card-launch"
-                          onClick={() => onOpenTool(tool.index)}
                         >
                           <span>Open Tool</span>
                           <span className="tw-card-arrow" aria-hidden="true">↗</span>
-                        </button>
+                        </Link>
                       </div>
                     </div>
                   </article>
@@ -719,22 +726,25 @@ export function WebsiteSections({
                     <h3 className="tw-workflow-title">{pipe.title}</h3>
                     <p className="tw-workflow-outcome">{pipe.outcome}</p>
                     <div className="tw-workflow-steps">
-                      {pipe.steps.map((step, idx) => (
-                        <button
-                          key={step.toolId}
-                          type="button"
-                          className="tw-workflow-step-btn"
-                          onClick={() => openById(step.toolId)}
-                        >
-                          <span className="tw-step-top">
-                            <span className="tw-step-idx">
-                              {String(idx + 1).padStart(2, '0')}
+                      {pipe.steps.map((step, idx) => {
+                        const targetTool = tools.find((t) => t.id === step.toolId);
+                        return (
+                          <Link
+                            key={step.toolId}
+                            to={targetTool?.route ?? `/tools/${step.toolId}`}
+                            state={{ surface: 'modal' }}
+                            className="tw-workflow-step-btn"
+                          >
+                            <span className="tw-step-top">
+                              <span className="tw-step-idx">
+                                {String(idx + 1).padStart(2, '0')}
+                              </span>
+                              <span className="tw-step-name">{step.label}</span>
                             </span>
-                            <span className="tw-step-name">{step.label}</span>
-                          </span>
-                          <span className="tw-step-action">{step.action}</span>
-                        </button>
-                      ))}
+                            <span className="tw-step-action">{step.action}</span>
+                          </Link>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
@@ -1005,24 +1015,24 @@ export function WebsiteSections({
             <h3 className="tw-footer-heading">Featured Utilities</h3>
             <ul className="tw-footer-links">
               <li>
-                <button type="button" onClick={() => openById('merge-pdf')}>
+                <Link to="/tools/merge-pdf" state={{ surface: 'modal' }}>
                   Merge PDF
-                </button>
+                </Link>
               </li>
               <li>
-                <button type="button" onClick={() => openById('ai-translator')}>
+                <Link to="/tools/ai-translator" state={{ surface: 'modal' }}>
                   AI Translator
-                </button>
+                </Link>
               </li>
               <li>
-                <button type="button" onClick={() => openById('json-formatter')}>
+                <Link to="/tools/json-formatter" state={{ surface: 'modal' }}>
                   JSON Studio
-                </button>
+                </Link>
               </li>
               <li>
-                <button type="button" onClick={() => openById('hash-generator')}>
+                <Link to="/tools/hash-generator" state={{ surface: 'modal' }}>
                   SHA Hasher
-                </button>
+                </Link>
               </li>
             </ul>
           </div>
