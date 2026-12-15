@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { HERO_TOOLS, TOOLS } from './tools';
 import {
   DEFAULT_DOCUMENT_TITLE,
@@ -23,6 +25,48 @@ test('every tool has a unique clean permalink route matching /tools/:toolSlug', 
     routes.add(tool.route);
   }
   assert.equal(routes.size, 50);
+});
+
+test('public/sitemap.xml and public/robots.txt cover homepage and all 50 tool permalinks', () => {
+  const sitemap = fs.readFileSync(path.resolve(process.cwd(), 'public/sitemap.xml'), 'utf8');
+  assert.match(sitemap, /<loc>https:\/\/www\.picotools\.tech\/<\/loc>/);
+  const locs = Array.from(sitemap.matchAll(/<loc>(.*?)<\/loc>/g)).map((m) => m[1]);
+  assert.equal(locs.length, TOOLS.length + 1);
+  for (const tool of TOOLS) {
+    assert.ok(
+      locs.includes(`https://www.picotools.tech${tool.route}`),
+      `Missing sitemap entry for ${tool.route}`
+    );
+  }
+
+  const robots = fs.readFileSync(path.resolve(process.cwd(), 'public/robots.txt'), 'utf8');
+  assert.match(robots, /User-agent:\s*\*/);
+  assert.match(robots, /Allow:\s*\//);
+  assert.match(robots, /Sitemap:\s*https:\/\/www\.picotools\.tech\/sitemap\.xml/);
+
+  const vercelConfig = JSON.parse(
+    fs.readFileSync(path.resolve(process.cwd(), 'vercel.json'), 'utf8')
+  ) as {
+    headers?: Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
+    rewrites?: Array<{ source: string; destination: string }>;
+  };
+
+  const sitemapHeader = vercelConfig.headers?.find((entry) => entry.source === '/sitemap.xml');
+  assert.ok(sitemapHeader, 'vercel.json should configure /sitemap.xml headers');
+  assert.ok(
+    sitemapHeader.headers.some(
+      (h) => h.key.toLowerCase() === 'content-type' && h.value.includes('application/xml')
+    ),
+    'vercel.json should set application/xml Content-Type for /sitemap.xml'
+  );
+
+  const spaRewrite = vercelConfig.rewrites?.find((entry) => entry.destination === '/index.html');
+  assert.ok(spaRewrite, 'vercel.json should configure SPA fallback rewrite to /index.html');
+  const rewriteRegex = new RegExp(`^${spaRewrite.source}$`);
+  assert.equal(rewriteRegex.test('/sitemap.xml'), false);
+  assert.equal(rewriteRegex.test('/robots.txt'), false);
+  assert.equal(rewriteRegex.test('/tools/word-counter'), true);
+  assert.equal(rewriteRegex.test('/word-counter'), true);
 });
 
 test('findToolBySlug resolves tool slugs cleanly and ignores unknown slugs', () => {
