@@ -1,0 +1,6 @@
+{
+  "name": "Pico Tools — Free PDF, Image, AI & File Tools",
+  "description": "Free online PDF, image, AI writing, developer, and security tools by Pico Tools.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

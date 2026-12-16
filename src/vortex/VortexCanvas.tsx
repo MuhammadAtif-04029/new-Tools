@@ -178,6 +178,11 @@ export function VortexCanvas(props: VortexCanvasProps) {
     scene.add(bgMesh);
 
     const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const priorityIndices = new Set<number>([0, 1, 2, props.tools.length - 1]);
+    if (openIndexRef.current !== null && openIndexRef.current >= 0 && openIndexRef.current < props.tools.length) {
+      priorityIndices.add(openIndexRef.current);
+    }
+
     const cardEntries = props.tools.map((tool, index) => {
       const geo = new THREE.PlaneGeometry(2.5, 1.5625, 40, 1);
       const posAttr = geo.attributes.position as THREE.BufferAttribute;
@@ -187,20 +192,26 @@ export function VortexCanvas(props: VortexCanvasProps) {
       }
 
       const artCanvas = document.createElement('canvas');
-      drawCardCanvas(artCanvas, tool);
+      const isPriority = priorityIndices.has(index);
+      if (isPriority) {
+        drawCardCanvas(artCanvas, tool);
+      } else {
+        artCanvas.width = 4;
+        artCanvas.height = 4;
+      }
 
       const texture = new THREE.CanvasTexture(artCanvas);
       texture.colorSpace = THREE.NoColorSpace;
       texture.minFilter = THREE.LinearMipmapLinearFilter;
       texture.magFilter = THREE.LinearFilter;
       texture.anisotropy = maxAniso;
-      texture.needsUpdate = true;
+      texture.needsUpdate = isPriority;
 
       const cardCol = new THREE.Color(tool.color);
       const mat = new THREE.ShaderMaterial({
         uniforms: {
           uMap: { value: texture },
-          uHasMap: { value: 1 },
+          uHasMap: { value: isPriority ? 1 : 0 },
           uCardColor: { value: cardCol },
           uStageColor: { value: (themeRef.current === 'light' ? LIGHT_STAGE : DARK_STAGE).clone() },
           uCoreWorld: { value: new THREE.Vector3(0, 0, -20) },
@@ -230,6 +241,7 @@ export function VortexCanvas(props: VortexCanvasProps) {
         texture,
         mat,
         mesh,
+        hasDrawn: isPriority,
         lastK: 0,
         hover: 0,
         glint: -0.5,
@@ -243,20 +255,55 @@ export function VortexCanvas(props: VortexCanvasProps) {
       };
     });
 
-    // Refresh typography once webfonts finish loading
+    // Draw remaining background cards in small frame-sliced batches so startup never blocks main thread
     let disposed = false;
-    loadCardFonts().then(() => {
-      if (disposed) return;
-      for (const entry of cardEntries) {
+    const deferredQueue = cardEntries.filter((entry) => !entry.hasDrawn);
+    let deferredTimer = 0;
+
+    const flushDeferredBatch = () => {
+      if (disposed || deferredQueue.length === 0) return;
+      const batch = deferredQueue.splice(0, 2);
+      for (const entry of batch) {
         drawCardCanvas(entry.artCanvas, entry.tool);
+        entry.hasDrawn = true;
+        entry.mat.uniforms.uHasMap.value = 1;
         entry.texture.needsUpdate = true;
       }
+      if (deferredQueue.length > 0) {
+        deferredTimer = window.setTimeout(flushDeferredBatch, 24);
+      }
+    };
+    if (deferredQueue.length > 0) {
+      deferredTimer = window.setTimeout(flushDeferredBatch, 48);
+    }
+
+    // Refresh typography across frames once webfonts finish loading (non-blocking)
+    let fontRefreshTimer = 0;
+    loadCardFonts().then(() => {
+      if (disposed) return;
+      const refreshQueue = [...cardEntries];
+      const flushFontBatch = () => {
+        if (disposed || refreshQueue.length === 0) return;
+        const batch = refreshQueue.splice(0, 2);
+        for (const entry of batch) {
+          drawCardCanvas(entry.artCanvas, entry.tool);
+          entry.hasDrawn = true;
+          entry.mat.uniforms.uHasMap.value = 1;
+          entry.texture.needsUpdate = true;
+        }
+        if (refreshQueue.length > 0) {
+          fontRefreshTimer = window.setTimeout(flushFontBatch, 24);
+        }
+      };
+      fontRefreshTimer = window.setTimeout(flushFontBatch, 32);
     });
 
     // State variables for animation loop
     let stageW = Math.max(1, stageEl.clientWidth);
     let stageH = Math.max(1, stageEl.clientHeight);
-    let disp = reducedRef.current ? targetRef.current : -5.5;
+    let stageRectCache = { left: 0, top: 0, width: stageW, height: stageH };
+    let slotRectCache = { left: 0, top: 0, width: 0, height: 0 };
+    let disp = reducedRef.current ? targetRef.current : -1.6;
     let warp = 0;
     let spin = 0;
     let openAmount = openIndexRef.current !== null ? 1 : 0;
@@ -307,10 +354,32 @@ export function VortexCanvas(props: VortexCanvasProps) {
     const _rollAxis = new THREE.Vector3(0, 0, 1);
     const _rollQuat = new THREE.Quaternion();
 
+    function syncLayoutRects() {
+      if (!stageEl) return;
+      const sRect = stageEl.getBoundingClientRect();
+      stageRectCache = {
+        left: sRect.left,
+        top: sRect.top,
+        width: Math.max(1, sRect.width),
+        height: Math.max(1, sRect.height),
+      };
+      const slotEl = props.slotRef.current;
+      if (slotEl) {
+        const slRect = slotEl.getBoundingClientRect();
+        slotRectCache = {
+          left: slRect.left,
+          top: slRect.top,
+          width: slRect.width,
+          height: slRect.height,
+        };
+      }
+    }
+
     function updateSize() {
       if (!stageEl) return;
       stageW = Math.max(1, stageEl.clientWidth);
       stageH = Math.max(1, stageEl.clientHeight);
+      syncLayoutRects();
       const rig = selectRig(stageW, stageH);
       camera.fov = rig.fov;
       camera.aspect = stageW / stageH;
@@ -326,6 +395,9 @@ export function VortexCanvas(props: VortexCanvasProps) {
       updateSize();
     });
     resizeObserver.observe(stageEl);
+    if (props.slotRef.current) {
+      resizeObserver.observe(props.slotRef.current);
+    }
 
     const intersectionObserver = new IntersectionObserver(
       (entries) => {
@@ -340,19 +412,22 @@ export function VortexCanvas(props: VortexCanvasProps) {
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
 
-    // Pointer & touch swipe/scroll interaction listeners on stage
+    const onPointerEnter = () => {
+      syncLayoutRects();
+    };
+
+    // Pointer & touch swipe/scroll interaction listeners on stage (uses cached rect to avoid reflow)
     const onPointerMove = (e: PointerEvent) => {
       if (e.pointerType === 'touch') {
         isTouchOnly = true;
       } else if (e.pointerType === 'mouse') {
         isTouchOnly = false;
       }
-      const rect = stageEl.getBoundingClientRect();
       pointerClientX = e.clientX;
       pointerClientY = e.clientY;
       pointerInside = true;
-      pointerX = clamp(((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1, -1, 1);
-      pointerY = clamp(-(((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1), -1, 1);
+      pointerX = clamp(((e.clientX - stageRectCache.left) / stageRectCache.width) * 2 - 1, -1, 1);
+      pointerY = clamp(-(((e.clientY - stageRectCache.top) / stageRectCache.height) * 2 - 1), -1, 1);
 
       if (pointerDown && openIndexRef.current === null) {
         const dx = e.clientX - lastDragX;
@@ -434,6 +509,7 @@ export function VortexCanvas(props: VortexCanvasProps) {
       }
     };
 
+    stageEl.addEventListener('pointerenter', onPointerEnter);
     stageEl.addEventListener('pointermove', onPointerMove);
     stageEl.addEventListener('pointerdown', onPointerDown);
     stageEl.addEventListener('pointercancel', onPointerCancel);
@@ -498,6 +574,7 @@ export function VortexCanvas(props: VortexCanvasProps) {
 
       // Detect open index transition for shared-element flight
       if (openIdx !== prevOpenIndex) {
+        syncLayoutRects();
         const durOpen = reduced ? 0.32 : 0.95;
         const durClose = reduced ? 0.32 : 0.85;
         if (prevOpenIndex !== null && cardEntries[prevOpenIndex]) {
@@ -509,6 +586,12 @@ export function VortexCanvas(props: VortexCanvasProps) {
         }
         if (openIdx !== null && cardEntries[openIdx]) {
           const nextCard = cardEntries[openIdx];
+          if (!nextCard.hasDrawn) {
+            drawCardCanvas(nextCard.artCanvas, nextCard.tool);
+            nextCard.hasDrawn = true;
+            nextCard.mat.uniforms.uHasMap.value = 1;
+            nextCard.texture.needsUpdate = true;
+          }
           nextCard.flightFrom = nextCard.openProgress;
           nextCard.flightTo = 1;
           nextCard.flightTime = 0;
@@ -619,26 +702,21 @@ export function VortexCanvas(props: VortexCanvasProps) {
         callbacksRef.current.onHoverChange(null);
       }
 
-      // Compute slot target in world space if needed
+      // Compute slot target in world space using ResizeObserver-cached rects (zero per-frame reflow)
       let hasSlotTarget = false;
-      const slotEl = props.slotRef.current;
-      if (slotEl) {
-        const stageRect = stage.getBoundingClientRect();
-        const slotRect = slotEl.getBoundingClientRect();
-        if (slotRect.width > 10 && slotRect.height > 10) {
-          const F = Math.max(40, Math.min(slotRect.width, slotRect.height * 1.6));
-          const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
-          const D = (2.5 * stageRect.height) / (2 * F * tanHalfFov);
-          const cx = slotRect.left + slotRect.width / 2 - stageRect.left;
-          const cy = slotRect.top + slotRect.height / 2 - stageRect.top;
-          const ndcX = (cx / Math.max(1, stageRect.width)) * 2 - 1;
-          const ndcY = -((cy / Math.max(1, stageRect.height)) * 2 - 1);
-          const halfH = D * tanHalfFov;
-          const halfW = halfH * camera.aspect;
-          _targetLocal.set(ndcX * halfW, ndcY * halfH, -D);
-          _targetWorld.copy(_targetLocal).applyMatrix4(camera.matrixWorld);
-          hasSlotTarget = true;
-        }
+      if (slotRectCache.width > 10 && slotRectCache.height > 10) {
+        const F = Math.max(40, Math.min(slotRectCache.width, slotRectCache.height * 1.6));
+        const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+        const D = (2.5 * stageRectCache.height) / (2 * F * tanHalfFov);
+        const cx = slotRectCache.left + slotRectCache.width / 2 - stageRectCache.left;
+        const cy = slotRectCache.top + slotRectCache.height / 2 - stageRectCache.top;
+        const ndcX = (cx / stageRectCache.width) * 2 - 1;
+        const ndcY = -((cy / stageRectCache.height) * 2 - 1);
+        const halfH = D * tanHalfFov;
+        const halfW = halfH * camera.aspect;
+        _targetLocal.set(ndcX * halfW, ndcY * halfH, -D);
+        _targetWorld.copy(_targetLocal).applyMatrix4(camera.matrixWorld);
+        hasSlotTarget = true;
       }
       _camForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
 
@@ -748,9 +826,12 @@ export function VortexCanvas(props: VortexCanvasProps) {
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      clearTimeout(deferredTimer);
+      clearTimeout(fontRefreshTimer);
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      stage.removeEventListener('pointerenter', onPointerEnter);
       stage.removeEventListener('pointermove', onPointerMove);
       stage.removeEventListener('pointerdown', onPointerDown);
       stage.removeEventListener('pointercancel', onPointerCancel);

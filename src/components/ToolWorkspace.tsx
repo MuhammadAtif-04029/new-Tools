@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { ToolSpec } from '../data/tools';
-import { ExtraToolWorkspace } from './ExtraToolWorkspace';
 import { ApiHtmlFallbackError, safeFetchJson } from '../lib/safeFetch';
 import {
   normalizeRasterImageFileForServer,
@@ -14,6 +13,10 @@ import {
   fetchSampleCached,
   formatBytes,
 } from '../lib/browserUtils';
+
+const ExtraToolWorkspace = lazy(() =>
+  import('./ExtraToolWorkspace').then((m) => ({ default: m.ExtraToolWorkspace }))
+);
 
 interface ToolResult {
   filename?: string;
@@ -35,7 +38,11 @@ export function ToolWorkspace({
   onRunRecorded?: (tool: ToolSpec) => void;
 }) {
   if (tool.index >= 14) {
-    return <ExtraToolWorkspace key={tool.id} tool={tool} onRunRecorded={onRunRecorded} />;
+    return (
+      <Suspense fallback={<div className="vx-tool-box text-[13px] text-[var(--mute)]">Loading workspace…</div>}>
+        <ExtraToolWorkspace key={tool.id} tool={tool} onRunRecorded={onRunRecorded} />
+      </Suspense>
+    );
   }
   return <PrimaryToolWorkspace key={tool.id} tool={tool} onRunRecorded={onRunRecorded} />;
 }

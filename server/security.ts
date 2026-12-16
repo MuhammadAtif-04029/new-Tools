@@ -509,6 +509,7 @@ const BLOCKED_PATH_PREFIXES = [
   '/tsconfig.json',
   '/firestore.rules',
   '/vite.config',
+  '/vercel.json',
 ];
 
 export function sensitiveFilesGuardMiddleware() {

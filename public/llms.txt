@@ -1,0 +1,73 @@
+# Pico Tools
+
+> Free online PDF, image, AI writing, developer, and security utilities built with ephemeral in-memory processing, zero watermarks, and zero sign-up walls.
+
+Pico Tools provides 50 browser and serverless utilities at https://www.picotools.tech/. Non-AI file, image, developer, and cryptographic tools process in browser memory or ephemeral buffers with no persistent file storage. AI writing, summarization, translation, rewriting, and vision OCR tools run through `/api/tools/*` backed by Gemini.
+
+## Documentation & Discovery
+
+- [Full Sitemap](https://www.picotools.tech/sitemap.xml): XML index of the homepage and all 50 tool pages
+- [ARD Manifest](https://www.picotools.tech/.well-known/ard.json): Machine-readable Agentic Resource Discovery catalog
+- [Robots Policy](https://www.picotools.tech/robots.txt): Crawler directives for Pico Tools
+
+## PDF Tools
+
+- [Merge PDF](https://www.picotools.tech/tools/merge-pdf): Combine multiple PDF documents into one clean PDF
+- [Split PDF](https://www.picotools.tech/tools/split-pdf): Extract page ranges or burst pages into a ZIP archive
+- [Image to PDF](https://www.picotools.tech/tools/image-to-pdf): Convert PNG, JPG, and WebP images into calibrated PDF pages
+- [PDF Watermark](https://www.picotools.tech/tools/pdf-watermark): Stamp diagonal watermarks and rotate PDF pages
+- [PDF Numberer](https://www.picotools.tech/tools/pdf-page-numbers): Add configurable page numbers across PDF documents
+- [PDF Metadata](https://www.picotools.tech/tools/pdf-metadata): Inspect, edit, or scrub embedded PDF metadata tags
+- [Text to PDF](https://www.picotools.tech/tools/text-to-pdf): Convert plain text or .txt files into typeset A4 or Letter PDFs
+- [Markdown PDF](https://www.picotools.tech/tools/markdown-pdf): Compile Markdown into PDF documents or sanitized HTML
+
+## AI Tools
+
+- [AI Writer](https://www.picotools.tech/tools/ai-writer): Draft articles, essays, emails, and copy with Gemini
+- [AI Summarizer](https://www.picotools.tech/tools/ai-summarizer): Summarize PDF, TXT, Markdown, or pasted notes
+- [Image OCR](https://www.picotools.tech/tools/ai-ocr): Extract printed text, Markdown tables, or alt text from images
+- [AI Translator](https://www.picotools.tech/tools/ai-translator): Translate text across 14+ languages while preserving tone
+- [AI Rewriter](https://www.picotools.tech/tools/ai-rewriter): Polish drafts and fix grammar across editorial tones
+
+## Image Tools & Converters
+
+- [Compress Image](https://www.picotools.tech/tools/image-compress): Resize and compress PNG or JPEG assets for the web
+- [Remove BG](https://www.picotools.tech/tools/remove-bg): Key out solid backgrounds into transparent PNG cutouts
+- [Image Grade](https://www.picotools.tech/tools/image-editor): Adjust brightness, contrast, filters, rotation, and flip
+- [Format Convert](https://www.picotools.tech/tools/image-convert): Convert images between PNG, JPEG, BMP, and TIFF
+- [Aspect Crop](https://www.picotools.tech/tools/image-crop): Center-crop images to 1:1, 16:9, 4:3, or 4:5 ratios
+- [Palette Studio](https://www.picotools.tech/tools/color-palette): Extract dominant HEX and CSS color swatches from images
+- [Resize Image](https://www.picotools.tech/tools/image-resize): Resize images by exact pixel dimensions or scale percentage
+- [Black & White](https://www.picotools.tech/tools/image-grayscale): Convert photos to calibrated monochrome with contrast boost
+- [Blur Image](https://www.picotools.tech/tools/image-blur): Apply adjustable Gaussian privacy blur
+- [Pixelate Image](https://www.picotools.tech/tools/image-pixelate): Redact or stylize images with mosaic pixel blocks
+- [Upscale & Sharpen](https://www.picotools.tech/tools/image-sharpen): Upsample images up to 2x with edge sharpening
+- [Invert Colors](https://www.picotools.tech/tools/image-invert): Invert RGB color channels into photographic negatives
+- [Round Corners](https://www.picotools.tech/tools/image-round): Clip rounded corners or circular avatars with alpha transparency
+- [Meme & Caption](https://www.picotools.tech/tools/meme-maker): Add top and bottom display captions onto images
+- [Image Watermark](https://www.picotools.tech/tools/image-watermark): Stamp centered or tiled translucent text watermarks
+- [EXIF & Info Strip](https://www.picotools.tech/tools/image-metadata): Inspect dimensions and strip camera EXIF metadata
+- [PNG to JPG](https://www.picotools.tech/tools/png-to-jpg): Convert PNG images to JPG with custom matte flattening
+- [JPG to PNG](https://www.picotools.tech/tools/jpg-to-png): Convert JPG images to lossless 32-bit PNG
+- [JPEG to PNG](https://www.picotools.tech/tools/jpeg-to-png): Convert JPEG files to lossless PNG
+- [PNG to JPEG](https://www.picotools.tech/tools/png-to-jpeg): Export compact .jpeg photos from PNG files
+- [Image to WebP](https://www.picotools.tech/tools/image-to-webp): Encode raster images into lightweight WebP
+- [WebP to PNG/JPG](https://www.picotools.tech/tools/webp-converter): Decode WebP files into PNG, JPG, or JPEG
+- [SVG to PNG/JPG](https://www.picotools.tech/tools/svg-to-image): Rasterize SVG graphics at 1x, 2x, or 3x scale
+- [Image to ICO](https://www.picotools.tech/tools/image-to-ico): Build favicon .ico files from 16px to 128px
+- [GIF / BMP / TIFF](https://www.picotools.tech/tools/gif-converter): Convert between GIF, BMP, TIFF, PNG, and JPG
+- [Rotate & Flip](https://www.picotools.tech/tools/image-rotate): Rotate images in 90-degree steps and mirror horizontally or vertically
+
+## Data, Writing, Developer & Security Tools
+
+- [QR Studio](https://www.picotools.tech/tools/qr-generator): Generate custom PNG and vector SVG QR codes
+- [CSV / JSON](https://www.picotools.tech/tools/data-converter): Convert between CSV, JSON, and Markdown tables
+- [ZIP Studio](https://www.picotools.tech/tools/zip-studio): Pack files into ZIP archives or inspect and extract entries
+- [Word Counter](https://www.picotools.tech/tools/word-counter): Measure word count, readability, and keyword density
+- [Text Case](https://www.picotools.tech/tools/case-converter): Convert text between camelCase, snake_case, kebab-case, and Title Case
+- [JSON Studio](https://www.picotools.tech/tools/json-formatter): Validate, format, minify, and sort JSON keys
+- [Base64 Studio](https://www.picotools.tech/tools/base64-studio): Encode/decode UTF-8 Base64 strings and file Data URIs
+- [Regex Tester](https://www.picotools.tech/tools/regex-tester): Test regular expressions, flags, and capture groups live
+- [Diff Checker](https://www.picotools.tech/tools/diff-checker): Compare two text blocks side by side line by line
+- [SHA Hasher](https://www.picotools.tech/tools/hash-generator): Compute SHA-256, SHA-384, SHA-512, and SHA-1 digests
+- [Key & Pass Gen](https://www.picotools.tech/tools/password-generator): Generate CSPRNG passwords, passphrases, UUIDs, and tokens

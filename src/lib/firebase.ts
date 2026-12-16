@@ -1,34 +1,11 @@
-import { initializeApp, getApps, getApp } from 'firebase/app';
-import {
-  getAnalytics,
-  isSupported as isAnalyticsSupported,
-  logEvent,
-  Analytics,
-} from 'firebase/analytics';
-import {
-  getAuth,
-  GoogleAuthProvider,
-  signInWithPopup,
-  signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
-  updateProfile,
-  sendPasswordResetEmail,
-  signOut,
-  onAuthStateChanged,
-  User,
-} from 'firebase/auth';
-import {
-  getFirestore,
-  doc,
-  getDoc,
-  setDoc,
-  serverTimestamp,
-} from 'firebase/firestore';
+import type { User } from 'firebase/auth';
+import type { Analytics } from 'firebase/analytics';
 import { ApiHtmlFallbackError, safeFetchJson } from './safeFetch';
 
 export const FIREBASE_PROJECT_ID = 'picotools-1909b';
 
 const LOCAL_PROFILE_STORAGE_KEY = 'pico-local-profile';
+const AUTH_HINT_STORAGE_KEY = 'pico-auth-hint';
 
 const firebaseConfig = {
   apiKey: 'AIzaSyClWIkCL4jeBh1qbaUqz3BkB1_TwsdlFq4',
@@ -40,34 +17,85 @@ const firebaseConfig = {
   measurementId: 'G-C86KCXT7ZK',
 };
 
-export const firebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-export const auth = getAuth(firebaseApp);
-export const db = getFirestore(firebaseApp);
+export type AuthSessionHint = 'server' | 'firebase' | null;
 
-export const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: 'select_account' });
+export function getAuthSessionHint(): AuthSessionHint {
+  try {
+    const val = localStorage.getItem(AUTH_HINT_STORAGE_KEY);
+    if (val === 'server' || val === 'firebase') return val;
+  } catch {
+    // ignore storage limits
+  }
+  return null;
+}
 
-let analyticsInstance: Analytics | null = null;
-if (typeof window !== 'undefined') {
-  isAnalyticsSupported()
-    .then((supported) => {
-      if (supported) {
-        analyticsInstance = getAnalytics(firebaseApp);
+export function setAuthSessionHint(hint: AuthSessionHint): void {
+  try {
+    if (hint) {
+      localStorage.setItem(AUTH_HINT_STORAGE_KEY, hint);
+    } else {
+      localStorage.removeItem(AUTH_HINT_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage limits
+  }
+}
+
+export function hasServerSessionHint(): boolean {
+  return getAuthSessionHint() === 'server';
+}
+
+export function hasFirebaseSessionHint(): boolean {
+  return getAuthSessionHint() === 'firebase';
+}
+
+async function getFirebaseAppInstance() {
+  const { initializeApp, getApps, getApp } = await import('firebase/app');
+  return getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+}
+
+async function getFirebaseAuthCtx() {
+  const [app, authMod] = await Promise.all([
+    getFirebaseAppInstance(),
+    import('firebase/auth'),
+  ]);
+  const auth = authMod.getAuth(app);
+  const googleProvider = new authMod.GoogleAuthProvider();
+  googleProvider.setCustomParameters({ prompt: 'select_account' });
+  return { app, auth, googleProvider, authMod };
+}
+
+let analyticsInstancePromise: Promise<Analytics | null> | null = null;
+function getAnalyticsInstance(): Promise<Analytics | null> {
+  if (typeof window === 'undefined') return Promise.resolve(null);
+  if (!analyticsInstancePromise) {
+    analyticsInstancePromise = (async () => {
+      try {
+        const [app, analyticsMod] = await Promise.all([
+          getFirebaseAppInstance(),
+          import('firebase/analytics'),
+        ]);
+        const supported = await analyticsMod.isSupported();
+        return supported ? analyticsMod.getAnalytics(app) : null;
+      } catch {
+        return null;
       }
-    })
-    .catch(() => {
-      // Analytics is optional in restricted or headless browsers
-    });
+    })();
+  }
+  return analyticsInstancePromise;
 }
 
 export function trackFirebaseEvent(eventName: string, params?: Record<string, string | number>) {
-  try {
-    if (analyticsInstance) {
-      logEvent(analyticsInstance, eventName, params);
-    }
-  } catch {
-    // Ignore telemetry failures
-  }
+  if (typeof window === 'undefined' || !hasFirebaseSessionHint()) return;
+  void getAnalyticsInstance()
+    .then(async (analytics) => {
+      if (!analytics) return;
+      const { logEvent } = await import('firebase/analytics');
+      logEvent(analytics, eventName, params);
+    })
+    .catch(() => {
+      // Ignore telemetry failures
+    });
 }
 
 export interface AppAccountUser {
@@ -265,8 +293,12 @@ export async function fetchServerSession(): Promise<{
       credentials: 'include',
     });
     if (!data.authenticated || !data.user) {
+      if (getAuthSessionHint() === 'server') {
+        setAuthSessionHint(null);
+      }
       return { user: null, favorites: [], recentRuns: [] };
     }
+    setAuthSessionHint('server');
     return {
       user: {
         uid: data.user.uid,
@@ -301,6 +333,7 @@ export async function registerWithServer(
     if (!data.user) {
       throw new Error(data.error || 'Unable to create account.');
     }
+    setAuthSessionHint('server');
     return {
       uid: data.user.uid,
       email: data.user.email,
@@ -334,6 +367,7 @@ export async function loginWithServer(email: string, password: string): Promise<
     if (!data.user) {
       throw new Error(data.error || 'Invalid email or password.');
     }
+    setAuthSessionHint('server');
     return {
       user: {
         uid: data.user.uid,
@@ -374,66 +408,105 @@ export async function syncServerPreferences(prefs: {
 }
 
 export async function signInWithGooglePopup() {
-  const cred = await signInWithPopup(auth, googleProvider);
+  const { auth, googleProvider, authMod } = await getFirebaseAuthCtx();
+  const cred = await authMod.signInWithPopup(auth, googleProvider);
+  setAuthSessionHint('firebase');
   await upsertUserProfile(cred.user);
   trackFirebaseEvent('login', { method: 'google' });
   return cred.user;
 }
 
 export async function signInWithEmail(email: string, password: string) {
-  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  const { auth, authMod } = await getFirebaseAuthCtx();
+  const cred = await authMod.signInWithEmailAndPassword(auth, email.trim(), password);
+  setAuthSessionHint('firebase');
   await upsertUserProfile(cred.user);
   trackFirebaseEvent('login', { method: 'password' });
   return cred.user;
 }
 
 export async function signUpWithEmail(name: string, email: string, password: string) {
-  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  const { auth, authMod } = await getFirebaseAuthCtx();
+  const cred = await authMod.createUserWithEmailAndPassword(auth, email.trim(), password);
   if (name.trim()) {
-    await updateProfile(cred.user, { displayName: name.trim() });
+    await authMod.updateProfile(cred.user, { displayName: name.trim() });
   }
+  setAuthSessionHint('firebase');
   await upsertUserProfile(cred.user, name.trim());
   trackFirebaseEvent('sign_up', { method: 'password' });
   return cred.user;
 }
 
 export async function resetUserPassword(email: string) {
-  await sendPasswordResetEmail(auth, email.trim());
+  const { auth, authMod } = await getFirebaseAuthCtx();
+  await authMod.sendPasswordResetEmail(auth, email.trim());
 }
 
 export async function signOutUser() {
+  const prevHint = getAuthSessionHint();
   clearLocalProfile();
-  try {
-    await fetch('/api/auth/logout', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'X-Requested-With': 'XMLHttpRequest' },
-    });
-  } catch {
-    // ignore network failure on logout
+  setAuthSessionHint(null);
+  if (prevHint === 'server') {
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      });
+    } catch {
+      // ignore network failure on logout
+    }
   }
-  try {
-    await signOut(auth);
-  } catch {
-    // ignore
+  if (prevHint === 'firebase') {
+    try {
+      const { auth, authMod } = await getFirebaseAuthCtx();
+      await authMod.signOut(auth);
+    } catch {
+      // ignore
+    }
   }
 }
 
 export function subscribeAuth(callback: (user: User | null) => void) {
-  return onAuthStateChanged(auth, callback);
+  let cancelled = false;
+  let unsubscribeInner: (() => void) | null = null;
+
+  void getFirebaseAuthCtx()
+    .then(({ auth, authMod }) => {
+      if (cancelled) return;
+      unsubscribeInner = authMod.onAuthStateChanged(auth, callback);
+    })
+    .catch(() => {
+      if (!cancelled) callback(null);
+    });
+
+  return () => {
+    cancelled = true;
+    unsubscribeInner?.();
+  };
+}
+
+async function getFirestoreCtx() {
+  const [app, fsMod] = await Promise.all([
+    getFirebaseAppInstance(),
+    import('firebase/firestore'),
+  ]);
+  const db = fsMod.getFirestore(app);
+  return { db, fsMod };
 }
 
 async function upsertUserProfile(user: User, overrideName?: string) {
   try {
-    const ref = doc(db, 'users', user.uid);
-    await setDoc(
+    const { db, fsMod } = await getFirestoreCtx();
+    const ref = fsMod.doc(db, 'users', user.uid);
+    await fsMod.setDoc(
       ref,
       {
         uid: user.uid,
         email: user.email || '',
         displayName: overrideName || user.displayName || 'Pico Tools Member',
         photoURL: user.photoURL || '',
-        lastSeenAt: serverTimestamp(),
+        lastSeenAt: fsMod.serverTimestamp(),
       },
       { merge: true }
     );
@@ -444,7 +517,8 @@ async function upsertUserProfile(user: User, overrideName?: string) {
 
 export async function loadUserAccountData(uid: string): Promise<UserAccountData> {
   try {
-    const snap = await getDoc(doc(db, 'users', uid));
+    const { db, fsMod } = await getFirestoreCtx();
+    const snap = await fsMod.getDoc(fsMod.doc(db, 'users', uid));
     if (!snap.exists()) {
       return { favorites: [], recentRuns: [], cloudSynced: true };
     }
@@ -466,11 +540,12 @@ export async function loadUserAccountData(uid: string): Promise<UserAccountData>
 
 export async function syncUserFavorites(uid: string, favorites: string[]): Promise<boolean> {
   try {
-    await setDoc(
-      doc(db, 'users', uid),
+    const { db, fsMod } = await getFirestoreCtx();
+    await fsMod.setDoc(
+      fsMod.doc(db, 'users', uid),
       {
         favorites: favorites.slice(0, 50),
-        updatedAt: serverTimestamp(),
+        updatedAt: fsMod.serverTimestamp(),
       },
       { merge: true }
     );
@@ -485,11 +560,12 @@ export async function syncUserRecentRun(
   recentRuns: UserRecentRun[]
 ): Promise<boolean> {
   try {
-    await setDoc(
-      doc(db, 'users', uid),
+    const { db, fsMod } = await getFirestoreCtx();
+    await fsMod.setDoc(
+      fsMod.doc(db, 'users', uid),
       {
         recentRuns: recentRuns.slice(0, 8),
-        updatedAt: serverTimestamp(),
+        updatedAt: fsMod.serverTimestamp(),
       },
       { merge: true }
     );

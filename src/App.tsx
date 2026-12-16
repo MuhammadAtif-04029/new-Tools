@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Link,
   Navigate,
@@ -8,8 +8,6 @@ import {
   useNavigate,
   useParams,
 } from 'react-router-dom';
-import { AuthModal } from './components/AuthModal';
-import { ToolWorkspace } from './components/ToolWorkspace';
 import { ToolCardThumbnail, WebsiteSections } from './components/WebsiteSections';
 import {
   CATALOG_FILTER_TABS,
@@ -23,6 +21,8 @@ import {
   UserRecentRun,
   fetchServerSession,
   firebaseUserToAccount,
+  hasFirebaseSessionHint,
+  hasServerSessionHint,
   loadLocalProfile,
   loadUserAccountData,
   saveLocalProfile,
@@ -33,6 +33,13 @@ import {
   syncUserRecentRun,
   trackFirebaseEvent,
 } from './lib/firebase';
+
+const AuthModal = lazy(() =>
+  import('./components/AuthModal').then((m) => ({ default: m.AuthModal }))
+);
+const ToolWorkspace = lazy(() =>
+  import('./components/ToolWorkspace').then((m) => ({ default: m.ToolWorkspace }))
+);
 import { HoverPayload, VortexCanvas } from './vortex/VortexCanvas';
 import {
   clamp,
@@ -114,6 +121,7 @@ function PicoToolsShell() {
   const followDotRef = useRef<HTMLSpanElement | null>(null);
   const followBrandRef = useRef<HTMLSpanElement | null>(null);
 
+  const mainMetricsRef = useRef({ top: 0, height: 1000, pinHeight: 800, isMobile: false });
   const hoverRef = useRef<HoverPayload | null>(null);
   const followPosRef = useRef({ x: 0, y: 0, initialized: false });
   const snapTimerRef = useRef<number | null>(null);
@@ -152,61 +160,58 @@ function PicoToolsShell() {
     document.title = getDocumentTitleForTool(routeTool);
   }, [routeTool]);
 
-  // Subscribe to Firebase Auth & HttpOnly server session state
+  // Restore active server session or Firebase auth only when a session hint exists or Firebase sign-in happened
   useEffect(() => {
     let active = true;
+    let unsubscribeFirebase: (() => void) | null = null;
 
-    void fetchServerSession().then((session) => {
-      if (!active || !session.user) return;
-      setAuthUser(session.user);
-      setCloudSynced(true);
-      if (session.recentRuns.length > 0) setRecentRuns(session.recentRuns);
-      if (session.favorites.length > 0) {
-        setFavorites((localFavs) => Array.from(new Set([...localFavs, ...session.favorites])));
-      }
-    });
+    if (hasServerSessionHint()) {
+      void fetchServerSession().then((session) => {
+        if (!active || !session.user) return;
+        setAuthUser(session.user);
+        setCloudSynced(true);
+        if (session.recentRuns.length > 0) setRecentRuns(session.recentRuns);
+        if (session.favorites.length > 0) {
+          setFavorites((localFavs) => Array.from(new Set([...localFavs, ...session.favorites])));
+        }
+      });
+    }
 
-    const unsubscribe = subscribeAuth(async (user) => {
-      if (!active) return;
-      if (!user) {
-        const session = await fetchServerSession();
+    if (hasFirebaseSessionHint() || authModalMode !== null) {
+      unsubscribeFirebase = subscribeAuth(async (user) => {
         if (!active) return;
-        if (session.user) {
-          setAuthUser(session.user);
-          setCloudSynced(true);
-          if (session.recentRuns.length > 0) setRecentRuns(session.recentRuns);
-          if (session.favorites.length > 0) {
-            setFavorites((localFavs) => Array.from(new Set([...localFavs, ...session.favorites])));
+        if (!user) {
+          if (hasServerSessionHint()) return;
+          const localProfile = loadLocalProfile();
+          setAuthUser((prev) => (prev?.isServerAccount ? prev : localProfile));
+          if (!localProfile) {
+            setCloudSynced(false);
+            setRecentRuns([]);
           }
           return;
         }
-        const localProfile = loadLocalProfile();
-        setAuthUser(localProfile);
-        setCloudSynced(false);
-        if (!localProfile) setRecentRuns([]);
-        return;
-      }
 
-      const accountUser = firebaseUserToAccount(user);
-      setAuthUser(accountUser);
-      const accountData = await loadUserAccountData(user.uid);
-      if (!active) return;
-      setCloudSynced(accountData.cloudSynced);
-      setRecentRuns(accountData.recentRuns);
-      setFavorites((localFavs) => {
-        const merged = Array.from(new Set([...localFavs, ...accountData.favorites]));
-        if (merged.length > accountData.favorites.length && accountData.cloudSynced) {
-          void syncUserFavorites(user.uid, merged);
-        }
-        return merged;
+        const accountUser = firebaseUserToAccount(user);
+        setAuthUser(accountUser);
+        const accountData = await loadUserAccountData(user.uid);
+        if (!active) return;
+        setCloudSynced(accountData.cloudSynced);
+        setRecentRuns(accountData.recentRuns);
+        setFavorites((localFavs) => {
+          const merged = Array.from(new Set([...localFavs, ...accountData.favorites]));
+          if (merged.length > accountData.favorites.length && accountData.cloudSynced) {
+            void syncUserFavorites(user.uid, merged);
+          }
+          return merged;
+        });
       });
-    });
+    }
 
     return () => {
       active = false;
-      unsubscribe();
+      unsubscribeFirebase?.();
     };
-  }, []);
+  }, [authModalMode]);
 
   // Persist favorites locally
   useEffect(() => {
@@ -297,15 +302,13 @@ function PicoToolsShell() {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  // Scroll to an exact 3D hero card index (0..13)
+  // Scroll to an exact 3D hero card index (0..13) using cached geometry metrics
   const scrollToIndex = useCallback(
     (idx: number, instant = false) => {
-      const mainEl = mainRef.current;
-      const pinEl = pinRef.current;
-      if (!mainEl || !pinEl) return;
+      const m = mainMetricsRef.current;
       const clamped = clamp(idx, 0, HERO_TOOLS.length - 1);
-      const span = mainEl.offsetHeight - pinEl.offsetHeight;
-      const top = mainEl.offsetTop + (clamped / (HERO_TOOLS.length - 1)) * span;
+      const span = Math.max(0, m.height - m.pinHeight);
+      const top = m.top + (clamped / (HERO_TOOLS.length - 1)) * span;
       window.scrollTo({
         top,
         behavior: instant || reducedMotion ? 'auto' : 'smooth',
@@ -322,17 +325,15 @@ function PicoToolsShell() {
         window.clearTimeout(snapTimerRef.current);
       }
 
-      const heroSpan =
-        mainRef.current && pinRef.current
-          ? mainRef.current.offsetHeight - pinRef.current.offsetHeight
-          : 0;
-      const isScrolledBelowHero = mainRef.current ? window.scrollY > heroSpan + 24 : false;
+      const m = mainMetricsRef.current;
+      const heroSpan = Math.max(0, m.height - m.pinHeight);
+      const isScrolledBelowHero = window.scrollY > heroSpan + 24;
       const nextSurface: 'hero' | 'modal' =
         preferredSurface === 'modal' || wrapped >= HERO_TOOLS.length || isScrolledBelowHero
           ? 'modal'
           : 'hero';
 
-      if (openIndexRef.current === null && mainRef.current && pinRef.current) {
+      if (openIndexRef.current === null) {
         if (isScrolledBelowHero && nextSurface === 'hero') {
           returnScrollYRef.current = window.scrollY;
         } else {
@@ -370,27 +371,33 @@ function PicoToolsShell() {
     }
   }, [openIndex, effectiveSurface, scrollToIndex]);
 
-  // Scroll listener + snap settle (guarded against active mobile touch dragging)
+  // Scroll listener + snap settle (uses ResizeObserver-cached metrics to avoid forced reflows)
   useEffect(() => {
-    const scheduleSnap = () => {
+    const measureLayout = () => {
       const mainEl = mainRef.current;
       const pinEl = pinRef.current;
       if (!mainEl || !pinEl) return;
+      mainMetricsRef.current = {
+        top: mainEl.offsetTop,
+        height: mainEl.offsetHeight,
+        pinHeight: pinEl.offsetHeight,
+        isMobile: window.innerWidth <= 760,
+      };
+    };
+
+    const scheduleSnap = () => {
       if (snapTimerRef.current) {
         window.clearTimeout(snapTimerRef.current);
       }
       const isCoarse = window.matchMedia('(pointer: coarse)').matches;
       snapTimerRef.current = window.setTimeout(() => {
         if (touchingRef.current || openIndexRef.current !== null || indexOpenRef.current) return;
-        const r = mainEl.getBoundingClientRect();
-        const pinnedOnScreen = r.top <= 1 && r.bottom >= pinEl.offsetHeight - 1;
+        const m = mainMetricsRef.current;
+        const rectTop = m.top - window.scrollY;
+        const rectBottom = rectTop + m.height;
+        const pinnedOnScreen = rectTop <= 1 && rectBottom >= m.pinHeight - 1;
         if (!pinnedOnScreen) return;
-        const curr = computeScrollProgress(
-          r.top,
-          mainEl.offsetHeight,
-          pinEl.offsetHeight,
-          HERO_TOOLS.length
-        );
+        const curr = computeScrollProgress(rectTop, m.height, m.pinHeight, HERO_TOOLS.length);
         const nearest = Math.round(curr);
         if (Math.abs(curr - nearest) > 0.01) {
           scrollToIndex(nearest, false);
@@ -399,16 +406,9 @@ function PicoToolsShell() {
     };
 
     const updateScroll = () => {
-      const mainEl = mainRef.current;
-      const pinEl = pinRef.current;
-      if (!mainEl || !pinEl) return;
-      const rect = mainEl.getBoundingClientRect();
-      const p = computeScrollProgress(
-        rect.top,
-        mainEl.offsetHeight,
-        pinEl.offsetHeight,
-        HERO_TOOLS.length
-      );
+      const m = mainMetricsRef.current;
+      const rectTop = m.top - window.scrollY;
+      const p = computeScrollProgress(rectTop, m.height, m.pinHeight, HERO_TOOLS.length);
       setTargetProgress(p);
       if (p > 0.05) setHintGone(true);
 
@@ -421,6 +421,11 @@ function PicoToolsShell() {
       }
     };
 
+    const onResize = () => {
+      measureLayout();
+      updateScroll();
+    };
+
     const onTouchStart = () => {
       touchingRef.current = true;
       if (snapTimerRef.current) window.clearTimeout(snapTimerRef.current);
@@ -430,15 +435,23 @@ function PicoToolsShell() {
       scheduleSnap();
     };
 
+    const ro = new ResizeObserver(() => {
+      measureLayout();
+    });
+    if (mainRef.current) ro.observe(mainRef.current);
+    if (pinRef.current) ro.observe(pinRef.current);
+
+    measureLayout();
     window.addEventListener('scroll', updateScroll, { passive: true });
-    window.addEventListener('resize', updateScroll);
+    window.addEventListener('resize', onResize, { passive: true });
     window.addEventListener('touchstart', onTouchStart, { passive: true });
     window.addEventListener('touchend', onTouchEnd, { passive: true });
     window.addEventListener('touchcancel', onTouchEnd, { passive: true });
     updateScroll();
     return () => {
+      ro.disconnect();
       window.removeEventListener('scroll', updateScroll);
-      window.removeEventListener('resize', updateScroll);
+      window.removeEventListener('resize', onResize);
       window.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchend', onTouchEnd);
       window.removeEventListener('touchcancel', onTouchEnd);
@@ -604,13 +617,12 @@ function PicoToolsShell() {
     }
   }, []);
 
-  // Update meter fill bar directly every frame (60Hz without React re-renders)
+  // Update meter fill bar directly every frame (60Hz without React re-renders or layout reads)
   const handleDispTick = useCallback((disp: number) => {
     const fill = barFillRef.current;
     if (!fill) return;
     const ratio = clamp(disp / (HERO_TOOLS.length - 1), 0, 1);
-    const isMobile = window.innerWidth <= 760;
-    fill.style.transform = isMobile ? `scaleX(${ratio})` : `scaleY(${ratio})`;
+    fill.style.transform = mainMetricsRef.current.isMobile ? `scaleX(${ratio})` : `scaleY(${ratio})`;
   }, []);
 
   // Stat count-up effect when a tool opens or switches
@@ -1114,7 +1126,9 @@ function PicoToolsShell() {
 
               <div className="vx-reveal" style={{ '--i': 6 } as React.CSSProperties}>
                 {isHeroCaseOpen && (
-                  <ToolWorkspace tool={openToolSpec} onRunRecorded={handleRunRecorded} />
+                  <Suspense fallback={<div className="vx-tool-box text-[13px] text-[var(--mute)]">Loading workspace…</div>}>
+                    <ToolWorkspace tool={openToolSpec} onRunRecorded={handleRunRecorded} />
+                  </Suspense>
                 )}
               </div>
 
@@ -1326,7 +1340,9 @@ function PicoToolsShell() {
                 </div>
               </div>
 
-              <ToolWorkspace tool={openToolSpec} onRunRecorded={handleRunRecorded} />
+              <Suspense fallback={<div className="vx-tool-box text-[13px] text-[var(--mute)]">Loading workspace…</div>}>
+                <ToolWorkspace tool={openToolSpec} onRunRecorded={handleRunRecorded} />
+              </Suspense>
 
               <div className="vx-actions">
                 <button type="button" className="vx-primary-cta" onClick={closeTool}>
@@ -1361,13 +1377,17 @@ function PicoToolsShell() {
         </div>
       )}
 
-      <AuthModal
-        open={authModalMode !== null}
-        initialMode={authModalMode ?? 'signin'}
-        onClose={() => setAuthModalMode(null)}
-        onLocalSignIn={handleLocalSignIn}
-        onServerAuthSuccess={handleServerAuthSuccess}
-      />
+      {authModalMode !== null && (
+        <Suspense fallback={null}>
+          <AuthModal
+            open={authModalMode !== null}
+            initialMode={authModalMode}
+            onClose={() => setAuthModalMode(null)}
+            onLocalSignIn={handleLocalSignIn}
+            onServerAuthSuccess={handleServerAuthSuccess}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

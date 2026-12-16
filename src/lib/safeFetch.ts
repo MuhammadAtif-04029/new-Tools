@@ -37,11 +37,17 @@ export async function parseSafeJsonResponse<T>(res: Response): Promise<T> {
     throw new ApiHtmlFallbackError(res.status);
   }
 
+  const unavailableStatus =
+    res.status === 404 || res.status === 502 || res.status === 503 || res.status === 504;
+
   let parsed: unknown = null;
   if (raw.trim().length > 0) {
     try {
       parsed = JSON.parse(raw);
     } catch {
+      if (unavailableStatus) {
+        throw new ApiHtmlFallbackError(res.status);
+      }
       throw new ApiRequestError(
         res.status >= 500
           ? 'The server returned an unexpected response. Please try again.'
@@ -49,6 +55,8 @@ export async function parseSafeJsonResponse<T>(res: Response): Promise<T> {
         res.status
       );
     }
+  } else if (unavailableStatus) {
+    throw new ApiHtmlFallbackError(res.status);
   }
 
   if (!res.ok) {

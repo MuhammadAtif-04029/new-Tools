@@ -27,7 +27,7 @@ test('every tool has a unique clean permalink route matching /tools/:toolSlug', 
   assert.equal(routes.size, 50);
 });
 
-test('public/sitemap.xml and public/robots.txt cover homepage and all 50 tool permalinks', () => {
+test('public/sitemap.xml, robots.txt, llms.txt, and .well-known/ard.json match vercel.json & all 50 tools', () => {
   const sitemap = fs.readFileSync(path.resolve(process.cwd(), 'public/sitemap.xml'), 'utf8');
   assert.match(sitemap, /<loc>https:\/\/www\.picotools\.tech\/<\/loc>/);
   const locs = Array.from(sitemap.matchAll(/<loc>(.*?)<\/loc>/g)).map((m) => m[1]);
@@ -43,6 +43,41 @@ test('public/sitemap.xml and public/robots.txt cover homepage and all 50 tool pe
   assert.match(robots, /User-agent:\s*\*/);
   assert.match(robots, /Allow:\s*\//);
   assert.match(robots, /Sitemap:\s*https:\/\/www\.picotools\.tech\/sitemap\.xml/);
+
+  const llmsTxt = fs.readFileSync(path.resolve(process.cwd(), 'public/llms.txt'), 'utf8');
+  assert.match(llmsTxt, /^# Pico Tools/m);
+  assert.match(llmsTxt, /https:\/\/www\.picotools\.tech\/\.well-known\/ard\.json/);
+  assert.match(llmsTxt, /https:\/\/www\.picotools\.tech\/sitemap\.xml/);
+  for (const tool of TOOLS) {
+    assert.ok(
+      llmsTxt.includes(`https://www.picotools.tech${tool.route}`),
+      `Missing llms.txt entry for ${tool.route}`
+    );
+  }
+
+  const ardManifest = JSON.parse(
+    fs.readFileSync(path.resolve(process.cwd(), 'public/.well-known/ard.json'), 'utf8')
+  ) as {
+    entries?: Array<{
+      identifier?: string;
+      displayName?: string;
+      type?: string;
+      url?: string;
+      representativeQueries?: string[];
+    }>;
+  };
+  assert.ok(Array.isArray(ardManifest.entries) && ardManifest.entries.length >= 3);
+  for (const entry of ardManifest.entries) {
+    assert.ok(entry.identifier?.startsWith('urn:'));
+    assert.ok(entry.displayName && entry.displayName.length > 0);
+    assert.ok(entry.type && entry.type.includes('/'));
+    assert.ok(entry.url?.startsWith('https://www.picotools.tech/'));
+    assert.ok(Array.isArray(entry.representativeQueries) && entry.representativeQueries.length > 0);
+  }
+
+  const apiEntry = fs.readFileSync(path.resolve(process.cwd(), 'api/index.ts'), 'utf8');
+  assert.match(apiEntry, /createApp/);
+  assert.match(apiEntry, /export default app/);
 
   const vercelConfig = JSON.parse(
     fs.readFileSync(path.resolve(process.cwd(), 'vercel.json'), 'utf8')
@@ -60,11 +95,33 @@ test('public/sitemap.xml and public/robots.txt cover homepage and all 50 tool pe
     'vercel.json should set application/xml Content-Type for /sitemap.xml'
   );
 
+  const llmsHeader = vercelConfig.headers?.find((entry) => entry.source === '/llms.txt');
+  assert.ok(llmsHeader, 'vercel.json should configure /llms.txt headers');
+  assert.ok(
+    llmsHeader.headers.some(
+      (h) => h.key.toLowerCase() === 'access-control-allow-origin' && h.value === '*'
+    )
+  );
+
+  const ardHeader = vercelConfig.headers?.find((entry) => entry.source === '/.well-known/ard.json');
+  assert.ok(ardHeader, 'vercel.json should configure /.well-known/ard.json headers');
+  assert.ok(
+    ardHeader.headers.some(
+      (h) => h.key.toLowerCase() === 'content-type' && h.value.includes('application/json')
+    )
+  );
+
+  const apiRewrite = vercelConfig.rewrites?.find((entry) => entry.source === '/api/(.*)');
+  assert.equal(apiRewrite?.destination, '/api/index');
+
   const spaRewrite = vercelConfig.rewrites?.find((entry) => entry.destination === '/index.html');
   assert.ok(spaRewrite, 'vercel.json should configure SPA fallback rewrite to /index.html');
   const rewriteRegex = new RegExp(`^${spaRewrite.source}$`);
   assert.equal(rewriteRegex.test('/sitemap.xml'), false);
   assert.equal(rewriteRegex.test('/robots.txt'), false);
+  assert.equal(rewriteRegex.test('/llms.txt'), false);
+  assert.equal(rewriteRegex.test('/.well-known/ard.json'), false);
+  assert.equal(rewriteRegex.test('/api/health'), false);
   assert.equal(rewriteRegex.test('/tools/word-counter'), true);
   assert.equal(rewriteRegex.test('/word-counter'), true);
 });

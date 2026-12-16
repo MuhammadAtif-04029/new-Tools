@@ -1,8 +1,10 @@
 import 'dotenv/config';
 import express, { type NextFunction, type Request, type Response } from 'express';
+import fs from 'fs';
 import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { TOOLS } from './src/data/tools.js';
 import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
 import JSZip from 'jszip';
 import QRCode from 'qrcode';
@@ -26,7 +28,7 @@ import {
   sharpenBitmapRgba,
   toWinAnsiSafeText,
   wrapLines,
-} from './server/toolHelpers.ts';
+} from './server/toolHelpers.js';
 import {
   ClientValidationError,
   LoginAttemptGuard,
@@ -46,12 +48,12 @@ import {
   sendSafeError,
   sensitiveFilesGuardMiddleware,
   verifyUploadedFileSignature,
-} from './server/security.ts';
+} from './server/security.js';
 import {
   ServerAuthStore,
   clearSessionCookie,
   setSessionCookie,
-} from './server/authStore.ts';
+} from './server/authStore.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -172,6 +174,97 @@ export function createApp() {
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(csrfOriginMiddleware());
   app.use('/api/', apiLimiter.middleware());
+
+  app.get(['/sitemap.xml', '/sitemap.xml/'], (_req, res) => {
+    const xmlCandidates = [
+      path.resolve(__dirname, 'public/sitemap.xml'),
+      path.resolve(__dirname, 'dist/sitemap.xml'),
+    ];
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    for (const candidate of xmlCandidates) {
+      if (fs.existsSync(candidate)) {
+        res.send(fs.readFileSync(candidate, 'utf8'));
+        return;
+      }
+    }
+    const lastmod = new Date().toISOString().slice(0, 10);
+    const entries = [
+      `  <url>\n    <loc>https://www.picotools.tech/</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>1.0</priority>\n  </url>`,
+      ...TOOLS.map(
+        (tool) =>
+          `  <url>\n    <loc>https://www.picotools.tech${tool.route}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.8</priority>\n  </url>`
+      ),
+    ].join('\n');
+    res.send(
+      `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</urlset>\n`
+    );
+  });
+
+  app.get(['/robots.txt', '/robots.txt/'], (_req, res) => {
+    const txtCandidates = [
+      path.resolve(__dirname, 'public/robots.txt'),
+      path.resolve(__dirname, 'dist/robots.txt'),
+    ];
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    for (const candidate of txtCandidates) {
+      if (fs.existsSync(candidate)) {
+        res.send(fs.readFileSync(candidate, 'utf8'));
+        return;
+      }
+    }
+    res.send('User-agent: *\nAllow: /\n\nSitemap: https://www.picotools.tech/sitemap.xml\n');
+  });
+
+  app.get(['/llms.txt', '/llms.txt/'], (_req, res) => {
+    const llmsCandidates = [
+      path.resolve(__dirname, 'public/llms.txt'),
+      path.resolve(__dirname, 'dist/llms.txt'),
+    ];
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    for (const candidate of llmsCandidates) {
+      if (fs.existsSync(candidate)) {
+        res.send(fs.readFileSync(candidate, 'utf8'));
+        return;
+      }
+    }
+    res.send(
+      '# Pico Tools\n\n> Free PDF, image, AI writing, developer, and security tools at https://www.picotools.tech/.\n'
+    );
+  });
+
+  app.get('/.well-known/ard.json', (_req, res) => {
+    const ardCandidates = [
+      path.resolve(__dirname, 'public/.well-known/ard.json'),
+      path.resolve(__dirname, 'dist/.well-known/ard.json'),
+    ];
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    for (const candidate of ardCandidates) {
+      if (fs.existsSync(candidate)) {
+        res.send(fs.readFileSync(candidate, 'utf8'));
+        return;
+      }
+    }
+    res.json({
+      entries: [
+        {
+          identifier: 'urn:air:picotools.tech:docs:llms-txt',
+          displayName: 'Pico Tools LLMs Guide',
+          type: 'text/markdown',
+          url: 'https://www.picotools.tech/llms.txt',
+          representativeQueries: [
+            'What tools are available on Pico Tools?',
+            'List free PDF, image, AI, and developer tools on picotools.tech',
+          ],
+        },
+      ],
+    });
+  });
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, service: 'picotools-api', tools: TOTAL_TOOLS_COUNT });

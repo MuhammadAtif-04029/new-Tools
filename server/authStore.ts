@@ -5,7 +5,7 @@ import {
   assertEmail,
   assertPlainString,
   hashConstantTime,
-} from './security.ts';
+} from './security.js';
 
 export interface ServerUserRecord {
   id: string;

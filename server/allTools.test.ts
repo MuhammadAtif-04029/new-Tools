@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createApp } from '../server';
-import { parseSafeJsonResponse } from '../src/lib/safeFetch';
+import { ApiHtmlFallbackError, ApiRequestError, parseSafeJsonResponse } from '../src/lib/safeFetch';
 
 async function startTestServer() {
   const app = createApp();
@@ -311,7 +311,76 @@ test('All server samples and 30 non-AI tool endpoints + API 404 catch-all return
       })
     );
     assert.equal(contactOut.ok, true);
+
+    // Sitemap XML & robots.txt (must return XML / text directly, never HTML)
+    const sitemapRes = await fetch(`${baseUrl}/sitemap.xml`, {
+      headers: { Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' },
+    });
+    assert.equal(sitemapRes.status, 200);
+    assert.match(sitemapRes.headers.get('content-type') || '', /application\/xml/);
+    const sitemapXml = await sitemapRes.text();
+    assert.match(sitemapXml, /^<\?xml version="1\.0" encoding="UTF-8"\?>/);
+    assert.ok(!/<!doctype html|<html/i.test(sitemapXml), 'sitemap.xml must not return HTML');
+    assert.match(sitemapXml, /<loc>https:\/\/www\.picotools\.tech\/<\/loc>/);
+    assert.match(sitemapXml, /<loc>https:\/\/www\.picotools\.tech\/tools\/word-counter<\/loc>/);
+
+    const robotsRes = await fetch(`${baseUrl}/robots.txt`);
+    assert.equal(robotsRes.status, 200);
+    assert.match(robotsRes.headers.get('content-type') || '', /text\/plain/);
+    const robotsTxt = await robotsRes.text();
+    assert.match(robotsTxt, /Sitemap:\s*https:\/\/www\.picotools\.tech\/sitemap\.xml/);
+
+    const healthOut = await parseSafeJsonResponse<{ ok: boolean; tools: number }>(
+      await fetch(`${baseUrl}/api/health`)
+    );
+    assert.equal(healthOut.ok, true);
+    assert.equal(healthOut.tools, 50);
+
+    const llmsRes = await fetch(`${baseUrl}/llms.txt`);
+    assert.equal(llmsRes.status, 200);
+    assert.match(llmsRes.headers.get('content-type') || '', /text\/plain/);
+    assert.equal(llmsRes.headers.get('access-control-allow-origin'), '*');
+    const llmsTxt = await llmsRes.text();
+    assert.match(llmsTxt, /^# Pico Tools/m);
+
+    const ardRes = await fetch(`${baseUrl}/.well-known/ard.json`);
+    assert.equal(ardRes.status, 200);
+    assert.match(ardRes.headers.get('content-type') || '', /application\/json/);
+    assert.equal(ardRes.headers.get('access-control-allow-origin'), '*');
+    const ardJson = (await ardRes.json()) as { entries: Array<{ identifier: string }> };
+    assert.ok(Array.isArray(ardJson.entries) && ardJson.entries.length >= 3);
   } finally {
     await close();
   }
+});
+
+test('parseSafeJsonResponse treats Vercel plain-text/HTML 404 or 502 responses as fallback-eligible and preserves JSON errors', async () => {
+  await assert.rejects(
+    parseSafeJsonResponse(
+      new Response('The page could not be found\n\nNOT_FOUND', {
+        status: 404,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      })
+    ),
+    (err: unknown) => err instanceof ApiHtmlFallbackError && err.status === 404
+  );
+
+  await assert.rejects(
+    parseSafeJsonResponse(
+      new Response('', {
+        status: 502,
+      })
+    ),
+    (err: unknown) => err instanceof ApiHtmlFallbackError && err.status === 502
+  );
+
+  await assert.rejects(
+    parseSafeJsonResponse(
+      new Response(JSON.stringify({ error: 'Prompt is required.' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    ),
+    (err: unknown) => err instanceof ApiRequestError && err.message === 'Prompt is required.'
+  );
 });

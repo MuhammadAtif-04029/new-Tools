@@ -152,18 +152,6 @@ a {
   height: 100%;
 }
 
-/* Load animation */
-@keyframes vx-in {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 /* Top bar */
 .vx-head {
   position: absolute;
@@ -180,16 +168,10 @@ a {
 
 .vx-head > * {
   pointer-events: auto;
-  animation: vx-in 0.9s var(--ease) backwards;
 }
 
 .vx-head > .vx-tagline {
-  animation-delay: 0.08s;
   pointer-events: none;
-}
-
-.vx-head > .vx-nav {
-  animation-delay: 0.16s;
 }
 
 .vx-wordmark {
@@ -242,7 +224,6 @@ a {
 .vx-head-links a,
 .vx-head-links button {
   white-space: nowrap;
-  transition: color 0.18s var(--ease);
 }
 
 .vx-head-links a:hover,
@@ -285,7 +266,7 @@ a {
   justify-content: center;
   gap: 6px;
   white-space: nowrap;
-  transition: background-color 0.2s var(--ease), transform 0.18s var(--ease);
+  transition: transform 0.18s var(--ease);
 }
 
 .vx-pill:hover,
@@ -405,7 +386,6 @@ a {
   justify-content: space-between;
   font-size: 13px;
   font-weight: 560;
-  transition: background-color 0.2s var(--ease);
 }
 
 .vx-copy-btn:hover {
@@ -428,7 +408,6 @@ a {
 .vx-copy-glyph .vx-check-path {
   stroke-dasharray: 18;
   stroke-dashoffset: 18;
-  transition: stroke-dashoffset 0.35s var(--ease) 0.05s;
 }
 
 .vx-copy-btn.is-copied .vx-copy-svg {
@@ -453,7 +432,7 @@ a {
 
 .vx-contact-links button,
 .vx-contact-links a {
-  transition: color 0.18s var(--ease);
+  opacity: 0.85;
 }
 
 .vx-contact-links button:hover,
@@ -476,10 +455,6 @@ a {
 .vx.is-index-open .vx-caption {
   opacity: 0;
   transform: translateY(8px);
-}
-
-.vx-caption > * {
-  animation: vx-in 1s var(--ease) 0.35s backwards;
 }
 
 .vx-counter {
@@ -576,7 +551,7 @@ a {
   font-weight: 560;
   color: var(--fg);
   white-space: nowrap;
-  transition: background-color 0.2s var(--ease), transform 0.18s var(--ease);
+  transition: transform 0.18s var(--ease);
 }
 
 .vx-skip-btn:hover {
@@ -655,17 +630,6 @@ a {
 }
 
 /* Vertical progress meter (right edge) */
-@keyframes vx-meter-in {
-  from {
-    opacity: 0;
-    transform: translateY(calc(-50% + 12px));
-  }
-  to {
-    opacity: 1;
-    transform: translateY(-50%);
-  }
-}
-
 .vx-meter {
   position: absolute;
   right: calc(var(--gut) - 6px);
@@ -675,7 +639,6 @@ a {
   align-items: center;
   gap: 8px;
   z-index: 2;
-  animation: vx-meter-in 1s var(--ease) 0.45s backwards;
   transition: opacity 0.28s var(--ease), transform 0.28s var(--ease);
 }
 
@@ -706,8 +669,7 @@ a {
   background: var(--fg);
   opacity: 0.25;
   transform-origin: center;
-  transition: transform 0.3s var(--spring), opacity 0.3s var(--spring),
-    background-color 0.3s var(--ease);
+  transition: transform 0.3s var(--spring), opacity 0.3s var(--spring);
 }
 
 .vx-tick:hover .vx-tick-line {
@@ -1018,7 +980,7 @@ a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background-color 0.2s var(--ease), transform 0.18s var(--ease);
+  transition: transform 0.18s var(--ease);
 }
 
 .vx-nav-round:hover {
@@ -1046,8 +1008,7 @@ a {
   z-index: 6;
   opacity: 0;
   transform: scale(0.8) rotate(-45deg);
-  transition: opacity 0.2s var(--ease), transform 0.35s var(--spring),
-    background-color 0.2s var(--ease);
+  transition: opacity 0.2s var(--ease), transform 0.35s var(--spring);
 }
 
 .vx-close-btn:hover {
@@ -1124,7 +1085,6 @@ a {
   padding: 14px;
   text-align: center;
   background: rgba(var(--bg-rgb), 0.3);
-  transition: border-color 0.2s var(--ease), background-color 0.2s var(--ease);
 }
 
 .vx-dropzone:hover {
@@ -1143,7 +1103,6 @@ a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: background-color 0.18s var(--ease);
 }
 
 .vx-btn-soft:hover {
@@ -1162,10 +1121,12 @@ a {
   justify-content: flex-end;
   z-index: 5;
   pointer-events: none;
+  visibility: hidden;
 }
 
 .vx-index.is-open {
   pointer-events: auto;
+  visibility: visible;
 }
 
 .vx-index-list {
@@ -1203,7 +1164,7 @@ a {
   text-align: left;
   opacity: 0;
   transform: translateY(8px);
-  transition: opacity 0.25s var(--ease), transform 0.35s var(--ease), color 0.18s var(--ease);
+  transition: opacity 0.25s var(--ease), transform 0.35s var(--ease);
 }
 
 .vx-index-row:last-child {
@@ -1390,7 +1351,6 @@ a {
     top: auto;
     bottom: 18px;
     transform: none;
-    animation: vx-in 1s var(--ease) 0.45s backwards;
   }
 
   .vx.is-case-open .vx-meter {
@@ -1569,7 +1529,6 @@ a {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  transition: color 0.18s var(--ease), background-color 0.18s var(--ease);
 }
 
 .tw-subnav-links a:hover,
@@ -1601,7 +1560,7 @@ a {
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
-  transition: background-color 0.18s var(--ease), opacity 0.18s var(--ease);
+  transition: opacity 0.18s var(--ease);
 }
 
 .tw-subnav-auth {
@@ -1766,7 +1725,6 @@ a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background-color 0.18s var(--ease);
 }
 
 .tw-subnav-theme:hover {
@@ -1877,8 +1835,6 @@ a {
   gap: 8px;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background-color 0.18s var(--ease), color 0.18s var(--ease),
-    border-color 0.18s var(--ease);
 }
 
 .tw-filter-tab:hover {
@@ -1932,7 +1888,7 @@ a {
   background: rgba(var(--bg-rgb), 0.72);
   display: flex;
   flex-direction: column;
-  transition: transform 0.22s var(--ease), border-color 0.22s var(--ease), box-shadow 0.22s var(--ease);
+  transition: transform 0.22s var(--ease);
 }
 
 .tw-card:hover {
@@ -2015,7 +1971,6 @@ a {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: color 0.18s var(--ease), border-color 0.18s var(--ease), background-color 0.18s var(--ease);
 }
 
 .tw-card-fav:hover,
@@ -2089,7 +2044,6 @@ a {
   gap: 8px;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background-color 0.2s var(--ease), border-color 0.2s var(--ease), color 0.2s var(--ease);
 }
 
 .tw-shell[data-theme="light"] .tw-card-launch {
@@ -2107,7 +2061,7 @@ a {
   justify-content: center;
   font-size: 12px;
   line-height: 1;
-  transition: transform 0.2s var(--spring), background-color 0.2s var(--ease), border-color 0.2s var(--ease);
+  transition: transform 0.2s var(--spring);
 }
 
 .tw-shell[data-theme="light"] .tw-card-arrow {
@@ -2220,7 +2174,6 @@ a {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  transition: border-color 0.18s var(--ease), background-color 0.18s var(--ease);
 }
 
 .tw-workflow-step-btn:hover {

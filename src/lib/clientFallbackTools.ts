@@ -1,7 +1,3 @@
-import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
-import JSZip from 'jszip';
-import QRCode from 'qrcode';
-import { marked } from 'marked';
 import { base64ToUint8, uint8ToBase64 } from './browserUtils';
 import { runFastBrowserImageTool } from './clientImageTools';
 
@@ -190,6 +186,7 @@ export async function generateClientSample(
   kind: 'pdf' | 'pdf-b' | 'image' | 'jpg' | 'svg' | 'csv' | 'txt'
 ): Promise<ClientFallbackResult> {
   if (kind === 'pdf' || kind === 'pdf-b') {
+    const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
     const doc = await PDFDocument.create();
     const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
     const fontReg = await doc.embedFont(StandardFonts.Helvetica);
@@ -283,6 +280,7 @@ export async function runClientFallbackTool(
   const body = payload.body || {};
 
   if (toolId === 'qr-generator') {
+    const QRCode = (await import('qrcode')).default;
     const text = String(body.payload || '').trim();
     if (!text) throw new Error('QR payload is required.');
     const fg = String(body.fgColor || '#151112');
@@ -310,6 +308,7 @@ export async function runClientFallbackTool(
     if (!markdown.trim()) throw new Error('Enter Markdown content to export.');
     const title = String(body.title || 'Pico Tools Document').trim() || 'Pico Tools Document';
     const exportFormat = String(body.exportFormat) === 'html' ? 'html' : 'pdf';
+    const { marked } = await import('marked');
     const rawHtml = await marked.parse(markdown);
     const safeHtml = rawHtml
       .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
@@ -326,6 +325,7 @@ export async function runClientFallbackTool(
       };
     }
 
+    const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
     const doc = await PDFDocument.create();
     const fontReg = await doc.embedFont(StandardFonts.Helvetica);
     const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
@@ -367,6 +367,7 @@ export async function runClientFallbackTool(
     const title = String(body.title || 'Notes Document').trim();
     const pageSize = String(body.pageSize) === 'Letter' ? 'Letter' : 'A4';
     const dims: [number, number] = pageSize === 'Letter' ? [612, 792] : [595.28, 841.89];
+    const { PDFDocument, StandardFonts } = await import('pdf-lib');
     const doc = await PDFDocument.create();
     const fontReg = await doc.embedFont(StandardFonts.Helvetica);
     const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
@@ -395,6 +396,7 @@ export async function runClientFallbackTool(
 
   if (toolId === 'merge-pdf') {
     if (files.length < 2) throw new Error('Please upload at least 2 PDF files to merge.');
+    const { PDFDocument } = await import('pdf-lib');
     const docs = await Promise.all(
       files.map(async (f) => PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true }))
     );
@@ -414,11 +416,13 @@ export async function runClientFallbackTool(
 
   if (toolId === 'split-pdf') {
     if (!files[0]) throw new Error('Please upload a PDF file.');
+    const { PDFDocument } = await import('pdf-lib');
     const src = await PDFDocument.load(await files[0].arrayBuffer(), { ignoreEncryption: true });
     const totalPages = src.getPageCount();
     const indices = parsePageRanges(String(body.ranges || 'all'), totalPages);
     const base = sanitizeBaseName(files[0].name, 'document');
     if (String(body.mode) === 'burst') {
+      const JSZip = (await import('jszip')).default;
       const zip = new JSZip();
       const pageBuffers = await Promise.all(
         indices.map(async (pageIdx) => {
@@ -458,6 +462,7 @@ export async function runClientFallbackTool(
 
   if (toolId === 'pdf-watermark') {
     if (!files[0]) throw new Error('Please upload a PDF file.');
+    const { PDFDocument, StandardFonts, degrees, rgb } = await import('pdf-lib');
     const doc = await PDFDocument.load(await files[0].arrayBuffer(), { ignoreEncryption: true });
     const font = await doc.embedFont(StandardFonts.HelveticaBold);
     const stamp = toWinAnsiSafeText(String(body.text || 'CONFIDENTIAL')).trim() || 'CONFIDENTIAL';
@@ -492,6 +497,7 @@ export async function runClientFallbackTool(
 
   if (toolId === 'pdf-page-numbers') {
     if (!files[0]) throw new Error('Please upload a PDF file.');
+    const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
     const doc = await PDFDocument.load(await files[0].arrayBuffer(), { ignoreEncryption: true });
     const font = await doc.embedFont(StandardFonts.Helvetica);
     const pages = doc.getPages();
@@ -529,6 +535,7 @@ export async function runClientFallbackTool(
 
   if (toolId === 'pdf-metadata') {
     if (!files[0]) throw new Error('Please upload a PDF file.');
+    const { PDFDocument } = await import('pdf-lib');
     const doc = await PDFDocument.load(await files[0].arrayBuffer(), { ignoreEncryption: true });
     const mode = String(body.mode || 'scrub');
     const base = sanitizeBaseName(files[0].name, 'document');
@@ -572,6 +579,7 @@ export async function runClientFallbackTool(
 
   if (toolId === 'zip-studio') {
     if (files.length === 0) throw new Error('Please upload at least one file.');
+    const JSZip = (await import('jszip')).default;
     const mode = String(body.mode || 'pack');
     if (mode === 'inspect') {
       const zip = await JSZip.loadAsync(await files[0].arrayBuffer());
@@ -611,6 +619,7 @@ export async function runClientFallbackTool(
 
   if (toolId === 'image-to-pdf') {
     if (files.length === 0) throw new Error('Please upload at least one image.');
+    const { PDFDocument } = await import('pdf-lib');
     const doc = await PDFDocument.create();
     const pageSize = String(body.pageSize || 'A4');
     const margin = Math.min(72, Math.max(0, Number(body.margin ?? 24)));

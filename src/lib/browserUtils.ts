@@ -96,13 +96,17 @@ export function fetchSampleCached(
 
   const pending = (async () => {
     try {
-      return await safeFetchJson<SamplePayload>(`/api/samples/${kind}`);
-    } catch (err) {
-      if (err instanceof ApiHtmlFallbackError) {
-        return await fallbackGen(kind);
+      return await fallbackGen(kind);
+    } catch {
+      try {
+        return await safeFetchJson<SamplePayload>(`/api/samples/${kind}`);
+      } catch (err) {
+        if (err instanceof ApiHtmlFallbackError) {
+          throw new Error('Could not generate sample payload.');
+        }
+        clientSampleCache.delete(kind);
+        throw err;
       }
-      clientSampleCache.delete(kind);
-      throw err;
     }
   })();
 
