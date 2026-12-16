@@ -178,10 +178,24 @@ export function VortexCanvas(props: VortexCanvasProps) {
     scene.add(bgMesh);
 
     const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const placeholderTex = new THREE.DataTexture(new Uint8Array([20, 17, 18, 255]), 1, 1);
+    placeholderTex.colorSpace = THREE.NoColorSpace;
+    placeholderTex.needsUpdate = true;
+
     const priorityIndices = new Set<number>([0, 1, 2, props.tools.length - 1]);
     if (openIndexRef.current !== null && openIndexRef.current >= 0 && openIndexRef.current < props.tools.length) {
       priorityIndices.add(openIndexRef.current);
     }
+
+    const configureCardTexture = (canvasEl: HTMLCanvasElement) => {
+      const tex = new THREE.CanvasTexture(canvasEl);
+      tex.colorSpace = THREE.NoColorSpace;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.anisotropy = maxAniso;
+      tex.needsUpdate = true;
+      return tex;
+    };
 
     const cardEntries = props.tools.map((tool, index) => {
       const geo = new THREE.PlaneGeometry(2.5, 1.5625, 40, 1);
@@ -193,24 +207,16 @@ export function VortexCanvas(props: VortexCanvasProps) {
 
       const artCanvas = document.createElement('canvas');
       const isPriority = priorityIndices.has(index);
+      let texture: THREE.CanvasTexture | null = null;
       if (isPriority) {
         drawCardCanvas(artCanvas, tool);
-      } else {
-        artCanvas.width = 4;
-        artCanvas.height = 4;
+        texture = configureCardTexture(artCanvas);
       }
-
-      const texture = new THREE.CanvasTexture(artCanvas);
-      texture.colorSpace = THREE.NoColorSpace;
-      texture.minFilter = THREE.LinearMipmapLinearFilter;
-      texture.magFilter = THREE.LinearFilter;
-      texture.anisotropy = maxAniso;
-      texture.needsUpdate = isPriority;
 
       const cardCol = new THREE.Color(tool.color);
       const mat = new THREE.ShaderMaterial({
         uniforms: {
-          uMap: { value: texture },
+          uMap: { value: texture ?? placeholderTex },
           uHasMap: { value: isPriority ? 1 : 0 },
           uCardColor: { value: cardCol },
           uStageColor: { value: (themeRef.current === 'light' ? LIGHT_STAGE : DARK_STAGE).clone() },
@@ -255,6 +261,16 @@ export function VortexCanvas(props: VortexCanvasProps) {
       };
     });
 
+    const ensureCardTexture = (entry: (typeof cardEntries)[number]) => {
+      if (entry.hasDrawn) return;
+      drawCardCanvas(entry.artCanvas, entry.tool);
+      const tex = configureCardTexture(entry.artCanvas);
+      entry.texture = tex;
+      entry.mat.uniforms.uMap.value = tex;
+      entry.mat.uniforms.uHasMap.value = 1;
+      entry.hasDrawn = true;
+    };
+
     // Draw remaining background cards in small frame-sliced batches so startup never blocks main thread
     let disposed = false;
     const deferredQueue = cardEntries.filter((entry) => !entry.hasDrawn);
@@ -264,17 +280,14 @@ export function VortexCanvas(props: VortexCanvasProps) {
       if (disposed || deferredQueue.length === 0) return;
       const batch = deferredQueue.splice(0, 2);
       for (const entry of batch) {
-        drawCardCanvas(entry.artCanvas, entry.tool);
-        entry.hasDrawn = true;
-        entry.mat.uniforms.uHasMap.value = 1;
-        entry.texture.needsUpdate = true;
+        ensureCardTexture(entry);
       }
       if (deferredQueue.length > 0) {
         deferredTimer = window.setTimeout(flushDeferredBatch, 24);
       }
     };
     if (deferredQueue.length > 0) {
-      deferredTimer = window.setTimeout(flushDeferredBatch, 48);
+      deferredTimer = window.setTimeout(flushDeferredBatch, 32);
     }
 
     // Refresh typography across frames once webfonts finish loading (non-blocking)
@@ -286,10 +299,14 @@ export function VortexCanvas(props: VortexCanvasProps) {
         if (disposed || refreshQueue.length === 0) return;
         const batch = refreshQueue.splice(0, 2);
         for (const entry of batch) {
-          drawCardCanvas(entry.artCanvas, entry.tool);
-          entry.hasDrawn = true;
-          entry.mat.uniforms.uHasMap.value = 1;
-          entry.texture.needsUpdate = true;
+          if (!entry.hasDrawn) {
+            ensureCardTexture(entry);
+          } else {
+            drawCardCanvas(entry.artCanvas, entry.tool);
+            if (entry.texture) {
+              entry.texture.needsUpdate = true;
+            }
+          }
         }
         if (refreshQueue.length > 0) {
           fontRefreshTimer = window.setTimeout(flushFontBatch, 24);
@@ -586,12 +603,7 @@ export function VortexCanvas(props: VortexCanvasProps) {
         }
         if (openIdx !== null && cardEntries[openIdx]) {
           const nextCard = cardEntries[openIdx];
-          if (!nextCard.hasDrawn) {
-            drawCardCanvas(nextCard.artCanvas, nextCard.tool);
-            nextCard.hasDrawn = true;
-            nextCard.mat.uniforms.uHasMap.value = 1;
-            nextCard.texture.needsUpdate = true;
-          }
+          ensureCardTexture(nextCard);
           nextCard.flightFrom = nextCard.openProgress;
           nextCard.flightTo = 1;
           nextCard.flightTime = 0;
@@ -804,6 +816,9 @@ export function VortexCanvas(props: VortexCanvasProps) {
 
         const finalAlpha = reduced && openIdx !== null && op > 0.01 ? op : pose.alpha;
         entry.mesh.visible = finalAlpha >= 0.002;
+        if (!entry.hasDrawn && (entry.index === activeIdx || finalAlpha >= 0.25)) {
+          ensureCardTexture(entry);
+        }
         entry.mat.depthTest = op <= 0.02;
         entry.mesh.renderOrder = op > 0.02 ? 10 + Math.round(op * 10) : 0;
 
@@ -841,10 +856,11 @@ export function VortexCanvas(props: VortexCanvasProps) {
 
       bgGeo.dispose();
       bgMat.dispose();
+      placeholderTex.dispose();
       for (const entry of cardEntries) {
         entry.geo.dispose();
         entry.mat.dispose();
-        entry.texture.dispose();
+        entry.texture?.dispose();
       }
       renderer.dispose();
       if (canvas.parentNode === mountEl) {
