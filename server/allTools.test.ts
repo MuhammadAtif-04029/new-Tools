@@ -334,7 +334,18 @@ test('All server samples and 30 non-AI tool endpoints + API 404 catch-all return
       await fetch(`${baseUrl}/api/health`)
     );
     assert.equal(healthOut.ok, true);
-    assert.equal(healthOut.tools, 50);
+    assert.equal(healthOut.tools, 51);
+
+    const vercelRewriteHealth = await parseSafeJsonResponse<{ ok: boolean; tools: number }>(
+      await fetch(`${baseUrl}/api/index?__vercel_path=health`)
+    );
+    assert.equal(vercelRewriteHealth.ok, true);
+    assert.equal(vercelRewriteHealth.tools, 51);
+
+    const vercelRewriteSample = await parseSafeJsonResponse<{ filename: string }>(
+      await fetch(`${baseUrl}/api/index?__vercel_path=samples/pdf`)
+    );
+    assert.ok(vercelRewriteSample.filename.endsWith('.pdf'));
 
     const llmsRes = await fetch(`${baseUrl}/llms.txt`);
     assert.equal(llmsRes.status, 200);

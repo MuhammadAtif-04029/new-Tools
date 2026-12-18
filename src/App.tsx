@@ -12,8 +12,12 @@ import { ToolCardThumbnail, WebsiteSections } from './components/WebsiteSections
 import {
   CATALOG_FILTER_TABS,
   CatalogGroup,
+  DEFAULT_DOCUMENT_TITLE,
+  DEFAULT_META_DESCRIPTION,
+  WEBSITE_FAQS,
   findToolBySlug,
   getDocumentTitleForTool,
+  getMetaDescriptionForTool,
 } from './data/catalogHelpers';
 import { HERO_TOOLS, TOOLS, ToolSpec } from './data/tools';
 import {
@@ -40,7 +44,13 @@ const AuthModal = lazy(() =>
 const ToolWorkspace = lazy(() =>
   import('./components/ToolWorkspace').then((m) => ({ default: m.ToolWorkspace }))
 );
-import { HoverPayload, VortexCanvas } from './vortex/VortexCanvas';
+const VortexCanvas = lazy(() =>
+  import('./vortex/VortexCanvas').then((m) => ({ default: m.VortexCanvas }))
+);
+const LegalPage = lazy(() =>
+  import('./components/LegalPages').then((m) => ({ default: m.LegalPage }))
+);
+import type { HoverPayload } from './vortex/VortexCanvas';
 import {
   clamp,
   computeScrollProgress,
@@ -74,7 +84,19 @@ function getInitialFavorites(): string[] {
   return [];
 }
 
-function PicoToolsShell() {
+function setMetaAttr(selector: string, value: string) {
+  const el = document.querySelector(selector);
+  if (el) {
+    el.setAttribute(el.tagName === 'LINK' ? 'href' : 'content', value);
+  }
+}
+
+interface PicoToolsShellProps {
+  theme: 'dark' | 'light';
+  onToggleTheme: () => void;
+}
+
+function PicoToolsShell({ theme, onToggleTheme }: PicoToolsShellProps) {
   const { toolSlug } = useParams<{ toolSlug?: string }>();
   const navigate = useNavigate();
   const location = useLocation();
@@ -82,7 +104,6 @@ function PicoToolsShell() {
   const openIndex = routeTool ? routeTool.index : null;
   const routeSurface = (location.state as { surface?: 'hero' | 'modal' } | null)?.surface;
 
-  const [theme, setTheme] = useState<'dark' | 'light'>(getInitialTheme);
   const [targetProgress, setTargetProgress] = useState(0);
   const [activeIndex, setActiveIndex] = useState(() =>
     routeTool && routeTool.index < HERO_TOOLS.length ? routeTool.index : 0
@@ -90,8 +111,12 @@ function PicoToolsShell() {
   const [indexOpen, setIndexOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
   const [emailCopied, setEmailCopied] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
   const [hintGone, setHintGone] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
+  const [canvasReady, setCanvasReady] = useState(
+    () => routeTool !== null && routeTool.index < HERO_TOOLS.length
+  );
   const [reducedMotion, setReducedMotion] = useState(() =>
     typeof window !== 'undefined'
       ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -155,10 +180,38 @@ function PicoToolsShell() {
     }
   }, [toolSlug, routeTool, navigate]);
 
-  // Dynamically update document.title whenever a tool permalink is opened or closed
-  useLayoutEffect(() => {
-    document.title = getDocumentTitleForTool(routeTool);
-  }, [routeTool]);
+  // Mount heavy Three.js 3D canvas cleanly right after first contentful paint
+  useEffect(() => {
+    if (canvasReady) return;
+    if (isHeroCaseOpen) {
+      setCanvasReady(true);
+      return;
+    }
+    let cancelled = false;
+    let idleId: number | null = null;
+    let timerId: number | null = null;
+
+    const activate = () => {
+      if (!cancelled) setCanvasReady(true);
+    };
+
+    const rafId = window.requestAnimationFrame(() => {
+      if (typeof window.requestIdleCallback === 'function') {
+        idleId = window.requestIdleCallback(activate, { timeout: 140 });
+      } else {
+        timerId = window.setTimeout(activate, 32);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+      if (idleId !== null && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [canvasReady, isHeroCaseOpen]);
 
   // Restore active server session or Firebase auth only when a session hint exists or Firebase sign-in happened
   useEffect(() => {
@@ -280,19 +333,6 @@ function PicoToolsShell() {
     },
     []
   );
-
-  // Sync theme to document & meta theme-color
-  useEffect(() => {
-    const color = theme === 'light' ? '#f5f3f2' : '#0d0809';
-    document.documentElement.dataset.theme = theme;
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', color);
-    try {
-      localStorage.setItem('rw-theme', theme);
-    } catch {
-      // ignore
-    }
-  }, [theme]);
 
   // Listen to prefers-reduced-motion changes
   useEffect(() => {
@@ -671,6 +711,16 @@ function PicoToolsShell() {
     }
   }
 
+  async function handleCopyToolShare(route: string) {
+    try {
+      await navigator.clipboard.writeText(`https://www.picotools.tech${route}`);
+      setShareCopied(true);
+      window.setTimeout(() => setShareCopied(false), 1800);
+    } catch {
+      // ignore
+    }
+  }
+
   const handleSwipeStep = useCallback(
     (direction: -1 | 1) => {
       const nextIdx = clamp(activeIndexRef.current + direction, 0, HERO_TOOLS.length - 1);
@@ -717,21 +767,25 @@ function PicoToolsShell() {
             aria-label="14 featured tools in 3D spiral. Scroll or swipe to move through them, Enter or tap to open the one in front."
           >
             {!webglFailed ? (
-              <VortexCanvas
-                tools={HERO_TOOLS}
-                targetProgress={targetProgress}
-                theme={theme}
-                openIndex={isHeroCaseOpen ? openIndex : null}
-                reducedMotion={reducedMotion}
-                slotRef={slotRef}
-                stageRef={stageRef}
-                onDispTick={handleDispTick}
-                onActiveIndexChange={setActiveIndex}
-                onHoverChange={handleHoverChange}
-                onCardClick={openTool}
-                onSwipeStep={handleSwipeStep}
-                onWebglUnavailable={() => setWebglFailed(true)}
-              />
+              canvasReady ? (
+                <Suspense fallback={null}>
+                  <VortexCanvas
+                    tools={HERO_TOOLS}
+                    targetProgress={targetProgress}
+                    theme={theme}
+                    openIndex={isHeroCaseOpen ? openIndex : null}
+                    reducedMotion={reducedMotion}
+                    slotRef={slotRef}
+                    stageRef={stageRef}
+                    onDispTick={handleDispTick}
+                    onActiveIndexChange={setActiveIndex}
+                    onHoverChange={handleHoverChange}
+                    onCardClick={openTool}
+                    onSwipeStep={handleSwipeStep}
+                    onWebglUnavailable={() => setWebglFailed(true)}
+                  />
+                </Suspense>
+              ) : null
             ) : (
               <div className="vx-fallback" aria-label="Featured Pico Tools utilities">
                 {HERO_TOOLS.map((t) => (
@@ -799,7 +853,7 @@ function PicoToolsShell() {
                 type="button"
                 className="vx-pill vx-theme-btn"
                 aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-                onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+                onClick={onToggleTheme}
               >
                 <svg
                   className="vx-theme-icon vx-icon-sun"
@@ -1145,6 +1199,13 @@ function PicoToolsShell() {
                 </button>
                 <button
                   type="button"
+                  className="tw-btn-outline"
+                  onClick={() => handleCopyToolShare(openToolSpec.route)}
+                >
+                  {shareCopied ? 'Link Copied' : 'Share Link'}
+                </button>
+                <button
+                  type="button"
                   className="vx-nav-round"
                   aria-label="Previous tool"
                   onClick={() => openTool((openIndex ?? 0) - 1)}
@@ -1239,7 +1300,7 @@ function PicoToolsShell() {
         theme={theme}
         selectedGroup={selectedGroup}
         onSelectGroup={setSelectedGroup}
-        onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+        onToggleTheme={onToggleTheme}
         onScrollToHero={() => {
           closeTool();
           scrollToIndex(0, false);
@@ -1309,6 +1370,13 @@ function PicoToolsShell() {
                   {openToolSpec.category} · {openToolSpec.channels}
                 </span>
                 <div className="tw-tool-modal-bar-actions">
+                  <button
+                    type="button"
+                    className="tw-btn-outline"
+                    onClick={() => handleCopyToolShare(openToolSpec.route)}
+                  >
+                    {shareCopied ? 'Link Copied' : 'Share'}
+                  </button>
                   <button
                     type="button"
                     className={`tw-btn-outline tw-modal-fav ${
@@ -1393,11 +1461,185 @@ function PicoToolsShell() {
 }
 
 export default function App() {
+  const [theme, setTheme] = useState<'dark' | 'light'>(getInitialTheme);
+  const location = useLocation();
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
+
+  // Sync theme to document & meta theme-color across all routes
+  useEffect(() => {
+    const color = theme === 'light' ? '#f5f3f2' : '#0d0809';
+    document.documentElement.dataset.theme = theme;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', color);
+    try {
+      localStorage.setItem('rw-theme', theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
+
+  // Dynamic On-Page & Technical SEO metadata + JSON-LD per permalink route
+  useLayoutEffect(() => {
+    const pathname = location.pathname.replace(/\/+$/, '') || '/';
+    let title = DEFAULT_DOCUMENT_TITLE;
+    let description = DEFAULT_META_DESCRIPTION;
+    let canonical = 'https://www.picotools.tech/';
+    let jsonLd: Record<string, unknown>;
+
+    if (pathname === '/privacy-policy') {
+      title = 'Privacy Policy — Zero-Storage Guarantee | Pico Tools';
+      description =
+        'Pico Tools Privacy Policy: ephemeral in-memory file processing, zero server storage, HTTPS HSTS & strict CSP protection.';
+      canonical = 'https://www.picotools.tech/privacy-policy';
+      jsonLd = {
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'WebPage',
+            name: title,
+            url: canonical,
+            description,
+          },
+          {
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+              { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.picotools.tech/' },
+              { '@type': 'ListItem', position: 2, name: 'Privacy Policy', item: canonical },
+            ],
+          },
+        ],
+      };
+    } else if (pathname === '/about') {
+      title = 'About Us — Free PDF, Image & AI Studio | Pico Tools';
+      description = `About Pico Tools: ${TOOLS.length} fast online file & AI tools with zero daily limits, zero watermarks, and instant browser exports.`;
+      canonical = 'https://www.picotools.tech/about';
+      jsonLd = {
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'AboutPage',
+            name: title,
+            url: canonical,
+            description,
+          },
+          {
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+              { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.picotools.tech/' },
+              { '@type': 'ListItem', position: 2, name: 'About Us', item: canonical },
+            ],
+          },
+        ],
+      };
+    } else {
+      const slugMatch = pathname.match(/^\/(?:tools\/)?([^/]+)$/);
+      const matchedTool = slugMatch ? findToolBySlug(TOOLS, slugMatch[1]) : undefined;
+      if (matchedTool) {
+        title = getDocumentTitleForTool(matchedTool);
+        description = getMetaDescriptionForTool(matchedTool);
+        canonical = `https://www.picotools.tech${matchedTool.route}`;
+        jsonLd = {
+          '@context': 'https://schema.org',
+          '@graph': [
+            {
+              '@type': 'SoftwareApplication',
+              name: matchedTool.brand,
+              applicationCategory: 'UtilitiesApplication',
+              operatingSystem: 'All',
+              url: canonical,
+              description,
+              offers: {
+                '@type': 'Offer',
+                price: '0',
+                priceCurrency: 'USD',
+              },
+            },
+            {
+              '@type': 'BreadcrumbList',
+              itemListElement: [
+                { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.picotools.tech/' },
+                { '@type': 'ListItem', position: 2, name: matchedTool.brand, item: canonical },
+              ],
+            },
+          ],
+        };
+      } else {
+        jsonLd = {
+          '@context': 'https://schema.org',
+          '@graph': [
+            {
+              '@type': 'WebApplication',
+              name: 'Pico Tools',
+              url: canonical,
+              applicationCategory: 'UtilitiesApplication',
+              operatingSystem: 'All',
+              description,
+              offers: {
+                '@type': 'Offer',
+                price: '0',
+                priceCurrency: 'USD',
+              },
+            },
+            {
+              '@type': 'FAQPage',
+              mainEntity: WEBSITE_FAQS.map((faq) => ({
+                '@type': 'Question',
+                name: faq.question,
+                acceptedAnswer: {
+                  '@type': 'Answer',
+                  text: faq.answer,
+                },
+              })),
+            },
+          ],
+        };
+      }
+    }
+
+    document.title = title;
+    setMetaAttr('meta[name="description"]', description);
+    setMetaAttr('link[rel="canonical"]', canonical);
+    setMetaAttr('meta[property="og:url"]', canonical);
+    setMetaAttr('meta[property="og:title"]', title);
+    setMetaAttr('meta[property="og:description"]', description);
+    setMetaAttr('meta[name="twitter:title"]', title);
+    setMetaAttr('meta[name="twitter:description"]', description);
+    const ldEl = document.getElementById('pico-jsonld');
+    if (ldEl) {
+      ldEl.textContent = JSON.stringify(jsonLd);
+    }
+  }, [location.pathname]);
+
   return (
     <Routes>
-      <Route path="/" element={<PicoToolsShell />} />
-      <Route path="/tools/:toolSlug" element={<PicoToolsShell />} />
-      <Route path="/:toolSlug" element={<PicoToolsShell />} />
+      <Route path="/" element={<PicoToolsShell theme={theme} onToggleTheme={toggleTheme} />} />
+      <Route
+        path="/privacy-policy"
+        element={
+          <Suspense fallback={<div className="min-h-screen bg-[var(--bg)]" />}>
+            <LegalPage page="privacy" theme={theme} onToggleTheme={toggleTheme} />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/about"
+        element={
+          <Suspense fallback={<div className="min-h-screen bg-[var(--bg)]" />}>
+            <LegalPage page="about" theme={theme} onToggleTheme={toggleTheme} />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/tools/:toolSlug"
+        element={<PicoToolsShell theme={theme} onToggleTheme={toggleTheme} />}
+      />
+      <Route
+        path="/:toolSlug"
+        element={<PicoToolsShell theme={theme} onToggleTheme={toggleTheme} />}
+      />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

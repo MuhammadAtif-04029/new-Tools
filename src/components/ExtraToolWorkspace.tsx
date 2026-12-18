@@ -32,6 +32,7 @@ import {
   formatBytes,
   uint8ToBase64,
 } from '../lib/browserUtils';
+import type { RenderedPdfPage } from '../lib/pdfToPicture';
 
 export interface ExtraToolResult {
   filename?: string;
@@ -42,6 +43,7 @@ export interface ExtraToolResult {
   meta?: Record<string, string | number | boolean>;
   swatches?: string[];
   diffLines?: ReturnType<typeof computeLineDiff>['lines'];
+  pages?: RenderedPdfPage[];
 }
 
 export function ExtraToolWorkspace({
@@ -156,6 +158,10 @@ export function ExtraToolWorkspace({
   const [flipH, setFlipH] = useState(false);
   const [flipV, setFlipV] = useState(false);
   const [rotateFormat, setRotateFormat] = useState<'png' | 'jpg'>('png');
+  const [pdfPicFormat, setPdfPicFormat] = useState<'png' | 'jpg' | 'webp'>('png');
+  const [pdfPicScale, setPdfPicScale] = useState<1 | 2 | 3>(2);
+  const [pdfPicRanges, setPdfPicRanges] = useState('all');
+  const [pdfPicQuality, setPdfPicQuality] = useState(92);
 
   useEffect(() => {
     setFiles([]);
@@ -196,6 +202,7 @@ export function ExtraToolWorkspace({
     [
       'pdf-page-numbers',
       'pdf-metadata',
+      'pdf-to-image',
       'image-convert',
       'image-crop',
       'color-palette',
@@ -210,7 +217,7 @@ export function ExtraToolWorkspace({
   ].includes(tool.id);
 
   const acceptsFile =
-    tool.id === 'pdf-page-numbers' || tool.id === 'pdf-metadata'
+    tool.id === 'pdf-page-numbers' || tool.id === 'pdf-metadata' || tool.id === 'pdf-to-image'
       ? '.pdf,application/pdf'
       : tool.id === 'svg-to-image'
         ? '.svg,image/svg+xml'
@@ -230,7 +237,7 @@ export function ExtraToolWorkspace({
     setSampleLoading(true);
     try {
       const kind =
-        tool.id === 'pdf-page-numbers' || tool.id === 'pdf-metadata'
+        tool.id === 'pdf-page-numbers' || tool.id === 'pdf-metadata' || tool.id === 'pdf-to-image'
           ? 'pdf'
           : tool.id === 'text-to-pdf'
             ? 'txt'
@@ -505,6 +512,20 @@ export function ExtraToolWorkspace({
       if (tool.id === 'image-to-ico') {
         if (!files[0]) throw new Error('Please upload an image or click "Load sample".');
         const out = await convertImageToIcoCanvas(files[0], icoSize);
+        setResult(out);
+        onRunRecorded?.(tool);
+        return;
+      }
+
+      if (tool.id === 'pdf-to-image') {
+        if (!files[0]) throw new Error('Please upload a PDF file or click "Load sample".');
+        const { renderPdfToPictures } = await import('../lib/pdfToPicture');
+        const out = await renderPdfToPictures(files[0], {
+          format: pdfPicFormat,
+          scale: pdfPicScale,
+          ranges: pdfPicRanges,
+          quality: pdfPicQuality,
+        });
         setResult(out);
         onRunRecorded?.(tool);
         return;
@@ -1340,6 +1361,60 @@ export function ExtraToolWorkspace({
         </div>
       )}
 
+      {tool.id === 'pdf-to-image' && (
+        <div className="flex flex-col gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <label className="flex flex-col gap-1 text-[12px] text-[var(--mute)]">
+              <span>Picture Format</span>
+              <select
+                className="vx-input"
+                value={pdfPicFormat}
+                onChange={(e) => setPdfPicFormat(e.target.value as 'png' | 'jpg' | 'webp')}
+              >
+                <option value="png">PNG (.png — lossless)</option>
+                <option value="jpg">JPG (.jpg — compact)</option>
+                <option value="webp">WebP (.webp — smallest)</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-[12px] text-[var(--mute)]">
+              <span>Resolution Scale</span>
+              <select
+                className="vx-input"
+                value={pdfPicScale}
+                onChange={(e) => setPdfPicScale(Number(e.target.value) as 1 | 2 | 3)}
+              >
+                <option value={1}>1× Standard (Fast)</option>
+                <option value={2}>2× Crisp Hi-DPI</option>
+                <option value={3}>3× Print Sharp</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-[12px] text-[var(--mute)]">
+              <span>Pages (e.g. all, 1-3, 5)</span>
+              <input
+                type="text"
+                className="vx-input"
+                placeholder="all"
+                value={pdfPicRanges}
+                onChange={(e) => setPdfPicRanges(e.target.value)}
+              />
+            </label>
+          </div>
+          {pdfPicFormat !== 'png' && (
+            <label className="flex flex-col gap-1 text-[12px] text-[var(--mute)]">
+              <span>Compression Quality ({pdfPicQuality}%)</span>
+              <input
+                type="range"
+                min={50}
+                max={100}
+                step={5}
+                value={pdfPicQuality}
+                onChange={(e) => setPdfPicQuality(Number(e.target.value))}
+              />
+            </label>
+          )}
+        </div>
+      )}
+
       {tool.id === 'image-metadata' && (
         <label className="flex flex-col gap-1 text-[12px] text-[var(--mute)]">
           <span>Output Mode</span>
@@ -1537,6 +1612,60 @@ export function ExtraToolWorkspace({
         </div>
       )}
 
+      {tool.id === 'pdf-to-image' && (
+        <div className="flex flex-col gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <label className="flex flex-col gap-1 text-[12px] text-[var(--mute)]">
+              <span>Picture Format</span>
+              <select
+                className="vx-input"
+                value={pdfPicFormat}
+                onChange={(e) => setPdfPicFormat(e.target.value as 'png' | 'jpg' | 'webp')}
+              >
+                <option value="png">PNG (.png — lossless)</option>
+                <option value="jpg">JPG (.jpg — compact)</option>
+                <option value="webp">WebP (.webp — smallest)</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-[12px] text-[var(--mute)]">
+              <span>Resolution Scale</span>
+              <select
+                className="vx-input"
+                value={pdfPicScale}
+                onChange={(e) => setPdfPicScale(Number(e.target.value) as 1 | 2 | 3)}
+              >
+                <option value={1}>1× Standard (Fast)</option>
+                <option value={2}>2× Crisp Hi-DPI</option>
+                <option value={3}>3× Print Sharp</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-[12px] text-[var(--mute)]">
+              <span>Pages (e.g. all, 1-3, 5)</span>
+              <input
+                type="text"
+                className="vx-input"
+                placeholder="all"
+                value={pdfPicRanges}
+                onChange={(e) => setPdfPicRanges(e.target.value)}
+              />
+            </label>
+          </div>
+          {pdfPicFormat !== 'png' && (
+            <label className="flex flex-col gap-1 text-[12px] text-[var(--mute)]">
+              <span>Compression Quality ({pdfPicQuality}%)</span>
+              <input
+                type="range"
+                min={50}
+                max={100}
+                step={5}
+                value={pdfPicQuality}
+                onChange={(e) => setPdfPicQuality(Number(e.target.value))}
+              />
+            </label>
+          )}
+        </div>
+      )}
+
       <div className="flex items-center gap-2">
         <button type="submit" className="vx-run-btn flex-1" disabled={loading}>
           <span>{loading ? 'Processing…' : `Run ${tool.brand}`}</span>
@@ -1606,22 +1735,50 @@ export function ExtraToolWorkspace({
             </div>
           )}
 
-          {(result.previewPngBase64 ||
-            (result.base64 &&
-              result.mimeType?.startsWith('image/') &&
-              !result.mimeType.includes('tiff'))) && (
-            <div className="flex justify-center rounded-lg border border-[var(--line)] bg-[var(--bg)] p-2">
-              <img
-                src={
-                  result.previewPngBase64
-                    ? `data:image/png;base64,${result.previewPngBase64}`
-                    : `data:${result.mimeType};base64,${result.base64}`
-                }
-                alt={`${tool.brand} output preview`}
-                className="max-h-40 rounded object-contain"
-              />
+          {result.pages && result.pages.length > 0 && (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {result.pages.map((p) => (
+                <div
+                  key={p.pageNumber}
+                  className="flex flex-col gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg)] p-2"
+                >
+                  <img
+                    src={`data:${p.mimeType};base64,${p.base64}`}
+                    alt={`Page ${p.pageNumber} picture`}
+                    className="h-28 w-full rounded bg-white object-contain"
+                  />
+                  <div className="flex items-center justify-between gap-1 text-[11px]">
+                    <span className="truncate text-[var(--mute)]">Pg {p.pageNumber}</span>
+                    <button
+                      type="button"
+                      className="font-semibold text-[var(--fg)] underline"
+                      onClick={() => downloadBlob(base64ToBlob(p.base64, p.mimeType), p.filename)}
+                    >
+                      Save
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
+
+          {(!result.pages || result.pages.length === 0) &&
+            (result.previewPngBase64 ||
+              (result.base64 &&
+                result.mimeType?.startsWith('image/') &&
+                !result.mimeType.includes('tiff'))) && (
+              <div className="flex justify-center rounded-lg border border-[var(--line)] bg-[var(--bg)] p-2">
+                <img
+                  src={
+                    result.previewPngBase64
+                      ? `data:image/png;base64,${result.previewPngBase64}`
+                      : `data:${result.mimeType};base64,${result.base64}`
+                  }
+                  alt={`${tool.brand} output preview`}
+                  className="max-h-40 rounded object-contain"
+                />
+              </div>
+            )}
 
           {result.text && (
             <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-lg border border-[var(--line)] bg-[var(--bg)] p-2.5 font-mono text-[12px] leading-relaxed">

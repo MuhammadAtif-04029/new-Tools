@@ -5,15 +5,17 @@ import path from 'node:path';
 import { HERO_TOOLS, TOOLS } from './tools';
 import {
   DEFAULT_DOCUMENT_TITLE,
+  DEFAULT_META_DESCRIPTION,
   filterTools,
   findToolBySlug,
   getDocumentTitleForTool,
+  getMetaDescriptionForTool,
   getToolCatalogGroup,
   validateContactInput,
 } from './catalogHelpers';
 
-test('TOOLS exposes 50 tools and HERO_TOOLS preserves 14 spiral slots', () => {
-  assert.equal(TOOLS.length, 50);
+test('TOOLS exposes 51 tools and HERO_TOOLS preserves 14 spiral slots', () => {
+  assert.equal(TOOLS.length, 51);
   assert.equal(HERO_TOOLS.length, 14);
 });
 
@@ -24,14 +26,16 @@ test('every tool has a unique clean permalink route matching /tools/:toolSlug', 
     assert.equal(routes.has(tool.route), false);
     routes.add(tool.route);
   }
-  assert.equal(routes.size, 50);
+  assert.equal(routes.size, 51);
 });
 
-test('public/sitemap.xml, robots.txt, llms.txt, and .well-known/ard.json match vercel.json & all 50 tools', () => {
+test('public/sitemap.xml, robots.txt, llms.txt, and .well-known/ard.json match vercel.json & all 51 tools + legal pages', () => {
   const sitemap = fs.readFileSync(path.resolve(process.cwd(), 'public/sitemap.xml'), 'utf8');
   assert.match(sitemap, /<loc>https:\/\/www\.picotools\.tech\/<\/loc>/);
+  assert.match(sitemap, /<loc>https:\/\/www\.picotools\.tech\/about<\/loc>/);
+  assert.match(sitemap, /<loc>https:\/\/www\.picotools\.tech\/privacy-policy<\/loc>/);
   const locs = Array.from(sitemap.matchAll(/<loc>(.*?)<\/loc>/g)).map((m) => m[1]);
-  assert.equal(locs.length, TOOLS.length + 1);
+  assert.equal(locs.length, TOOLS.length + 3);
   for (const tool of TOOLS) {
     assert.ok(
       locs.includes(`https://www.picotools.tech${tool.route}`),
@@ -112,7 +116,7 @@ test('public/sitemap.xml, robots.txt, llms.txt, and .well-known/ard.json match v
   );
 
   const apiRewrite = vercelConfig.rewrites?.find((entry) => entry.source === '/api/(.*)');
-  assert.equal(apiRewrite?.destination, '/api/index');
+  assert.equal(apiRewrite?.destination, '/api/index?__vercel_path=$1');
 
   const spaRewrite = vercelConfig.rewrites?.find((entry) => entry.destination === '/index.html');
   assert.ok(spaRewrite, 'vercel.json should configure SPA fallback rewrite to /index.html');
@@ -120,9 +124,14 @@ test('public/sitemap.xml, robots.txt, llms.txt, and .well-known/ard.json match v
   assert.equal(rewriteRegex.test('/sitemap.xml'), false);
   assert.equal(rewriteRegex.test('/robots.txt'), false);
   assert.equal(rewriteRegex.test('/llms.txt'), false);
+  assert.equal(rewriteRegex.test('/favicon.ico'), false);
+  assert.equal(rewriteRegex.test('/favicon.svg'), false);
   assert.equal(rewriteRegex.test('/.well-known/ard.json'), false);
   assert.equal(rewriteRegex.test('/api/health'), false);
   assert.equal(rewriteRegex.test('/tools/word-counter'), true);
+  assert.equal(rewriteRegex.test('/tools/pdf-to-image'), true);
+  assert.equal(rewriteRegex.test('/about'), true);
+  assert.equal(rewriteRegex.test('/privacy-policy'), true);
   assert.equal(rewriteRegex.test('/word-counter'), true);
 });
 
@@ -134,9 +143,10 @@ test('findToolBySlug resolves tool slugs cleanly and ignores unknown slugs', () 
   assert.equal(findToolBySlug(TOOLS, undefined), undefined);
 });
 
-test('getDocumentTitleForTool returns tool-specific tab titles and homepage default', () => {
+test('getDocumentTitleForTool & getMetaDescriptionForTool return SEO titles and descriptions', () => {
   assert.equal(getDocumentTitleForTool(null), DEFAULT_DOCUMENT_TITLE);
   assert.equal(getDocumentTitleForTool(undefined), DEFAULT_DOCUMENT_TITLE);
+  assert.equal(getMetaDescriptionForTool(null), DEFAULT_META_DESCRIPTION);
 
   const wordCounter = findToolBySlug(TOOLS, 'word-counter');
   assert.ok(wordCounter);
@@ -144,6 +154,11 @@ test('getDocumentTitleForTool returns tool-specific tab titles and homepage defa
     getDocumentTitleForTool(wordCounter),
     'Word Counter — Readability & Keyword Density | Pico Tools'
   );
+  assert.match(getMetaDescriptionForTool(wordCounter), /Word Counter:/);
+
+  const pdfToImage = findToolBySlug(TOOLS, 'pdf-to-image');
+  assert.ok(pdfToImage);
+  assert.equal(pdfToImage.route, '/tools/pdf-to-image');
 });
 
 test('getToolCatalogGroup assigns every tool to a valid catalog group', () => {
@@ -154,8 +169,8 @@ test('getToolCatalogGroup assigns every tool to a valid catalog group', () => {
 });
 
 test('filterTools filters accurately by category group, search query, and favorites', () => {
-  assert.equal(filterTools(TOOLS, 'all', '').length, 50);
-  assert.equal(filterTools(TOOLS, 'pdf', '').length, 8);
+  assert.equal(filterTools(TOOLS, 'all', '').length, 51);
+  assert.equal(filterTools(TOOLS, 'pdf', '').length, 9);
   assert.equal(filterTools(TOOLS, 'image', '').length, 26);
   assert.equal(filterTools(TOOLS, 'ai', '').length, 7);
   assert.equal(filterTools(TOOLS, 'data', '').length, 5);

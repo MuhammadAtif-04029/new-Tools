@@ -26,6 +26,7 @@ export function getToolCatalogGroup(tool: ToolSpec): Exclude<CatalogGroup, 'all'
     case 'pdf-page-numbers':
     case 'pdf-metadata':
     case 'text-to-pdf':
+    case 'pdf-to-image':
       return 'pdf';
     case 'image-compress':
     case 'remove-bg':
@@ -180,7 +181,7 @@ export const WEBSITE_FAQS: FaqItem[] = [
     id: 'account',
     question: 'Why sign in with Google or an account?',
     answer:
-      'All 50 utilities work anonymously without an account. Signing in via Google Authenticator or email lets you sync saved favorite tools and recent runs across sessions with encrypted server credentials.',
+      'All 51 utilities work anonymously without an account or daily task cap. Signing in via Google Authenticator or email lets you sync saved favorite tools and recent runs across sessions with encrypted server credentials.',
   },
   {
     id: 'shortcuts',
@@ -217,6 +218,8 @@ export function validateContactInput(input: {
 }
 
 export const DEFAULT_DOCUMENT_TITLE = 'Pico Tools — Free PDF, Image, AI & File Tools';
+export const DEFAULT_META_DESCRIPTION =
+  '51 free online PDF, image, AI writing, developer, and security tools with zero daily limits, zero watermarks, and ephemeral privacy by Pico Tools.';
 
 export function findToolBySlug(tools: ToolSpec[], slug?: string | null): ToolSpec | undefined {
   if (!slug) return undefined;
@@ -228,5 +231,13 @@ export function findToolBySlug(tools: ToolSpec[], slug?: string | null): ToolSpe
 export function getDocumentTitleForTool(tool?: ToolSpec | null): string {
   if (!tool) return DEFAULT_DOCUMENT_TITLE;
   return `${tool.brand} — ${tool.title} | Pico Tools`;
+}
+
+export function getMetaDescriptionForTool(tool?: ToolSpec | null): string {
+  if (!tool) return DEFAULT_META_DESCRIPTION;
+  return `${tool.brand}: ${tool.description} Free, zero daily limits, zero watermarks on Pico Tools.`.slice(
+    0,
+    160
+  );
 }
 

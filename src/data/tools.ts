@@ -53,7 +53,8 @@ export type ToolId =
   | 'svg-to-image'
   | 'image-to-ico'
   | 'gif-converter'
-  | 'image-rotate';
+  | 'image-rotate'
+  | 'pdf-to-image';
 
 export interface ToolSpec {
   index: number;
@@ -1181,6 +1182,28 @@ export const TOOLS: ToolSpec[] = [
     description:
       'Fix sideways phone photos or mirror product shots cleanly with exact 90°/180°/270° rotation and horizontal or vertical axis flips.',
     proceduralTheme: 'img-resize',
+  },
+  {
+    index: 50,
+    id: 'pdf-to-image',
+    route: '/tools/pdf-to-image',
+    brand: 'PDF to Picture',
+    title: 'Convert PDF Pages to PNG or JPG',
+    headline: ['Every PDF page,', 'crisp picture.'],
+    layout: 'full',
+    color: '#D01C35',
+    ink: '#FFF3F1',
+    fy: 0.5,
+    category: 'PDF Converter',
+    channels: 'PDF → PNG · JPG · WebP · ZIP',
+    badge: 'PDF',
+    stats: [
+      { value: '3×', label: 'Hi-DPI scale preset' },
+      { value: '0', label: 'Daily page or task caps' },
+    ],
+    description:
+      'Convert any PDF page or custom page range into sharp high-DPI PNG, JPG, or WebP pictures directly in your browser with single-page download or multi-page ZIP export.',
+    proceduralTheme: 'img-pdf',
   },
 ];
 

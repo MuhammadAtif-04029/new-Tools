@@ -137,12 +137,26 @@ async function runGeminiText(
   throw lastErr instanceof Error ? lastErr : new Error('AI generation failed');
 }
 
-const TOTAL_TOOLS_COUNT = 50;
+const TOTAL_TOOLS_COUNT = 51;
 
 export function createApp() {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
+
+  // Reconstruct /api/* paths when Vercel rewrites /api/(.*) -> /api/index?__vercel_path=$1
+  app.use((req, _res, next) => {
+    const rawPath = req.query?.__vercel_path;
+    const forwarded = Array.isArray(rawPath) ? rawPath[0] : rawPath;
+    if (typeof forwarded === 'string' && forwarded.length > 0) {
+      const clean = forwarded.replace(/^\/+/, '');
+      const urlObj = new URL(req.url || '/', 'http://localhost');
+      urlObj.searchParams.delete('__vercel_path');
+      const qs = urlObj.searchParams.toString();
+      req.url = `/api/${clean}${qs ? `?${qs}` : ''}`;
+    }
+    next();
+  });
 
   const authStore = new ServerAuthStore();
   const loginGuard = new LoginAttemptGuard(5, 15 * 60 * 1000, 15 * 60 * 1000);
@@ -191,6 +205,8 @@ export function createApp() {
     const lastmod = new Date().toISOString().slice(0, 10);
     const entries = [
       `  <url>\n    <loc>https://www.picotools.tech/</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>1.0</priority>\n  </url>`,
+      `  <url>\n    <loc>https://www.picotools.tech/about</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.7</priority>\n  </url>`,
+      `  <url>\n    <loc>https://www.picotools.tech/privacy-policy</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.6</priority>\n  </url>`,
       ...TOOLS.map(
         (tool) =>
           `  <url>\n    <loc>https://www.picotools.tech${tool.route}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.8</priority>\n  </url>`

@@ -271,23 +271,44 @@ export function VortexCanvas(props: VortexCanvasProps) {
       entry.hasDrawn = true;
     };
 
-    // Draw remaining background cards in small frame-sliced batches so startup never blocks main thread
+    // Draw remaining background cards in idle-sliced 1-card batches so startup stays non-blocking on mobile
     let disposed = false;
     const deferredQueue = cardEntries.filter((entry) => !entry.hasDrawn);
     let deferredTimer = 0;
 
+    const scheduleIdleSlice = (fn: () => void, fallbackMs: number): number => {
+      const g = globalThis as unknown as {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      };
+      if (typeof g.requestIdleCallback === 'function') {
+        return g.requestIdleCallback(fn, { timeout: fallbackMs + 80 });
+      }
+      return Number(globalThis.setTimeout(fn, fallbackMs));
+    };
+
+    const cancelIdleSlice = (id: number) => {
+      if (!id) return;
+      const g = globalThis as unknown as {
+        cancelIdleCallback?: (handle: number) => void;
+      };
+      if (typeof g.cancelIdleCallback === 'function') {
+        g.cancelIdleCallback(id);
+      }
+      globalThis.clearTimeout(id);
+    };
+
     const flushDeferredBatch = () => {
       if (disposed || deferredQueue.length === 0) return;
-      const batch = deferredQueue.splice(0, 2);
-      for (const entry of batch) {
+      const entry = deferredQueue.shift();
+      if (entry) {
         ensureCardTexture(entry);
       }
       if (deferredQueue.length > 0) {
-        deferredTimer = window.setTimeout(flushDeferredBatch, 24);
+        deferredTimer = scheduleIdleSlice(flushDeferredBatch, 32);
       }
     };
     if (deferredQueue.length > 0) {
-      deferredTimer = window.setTimeout(flushDeferredBatch, 32);
+      deferredTimer = scheduleIdleSlice(flushDeferredBatch, 48);
     }
 
     // Refresh typography across frames once webfonts finish loading (non-blocking)
@@ -297,8 +318,8 @@ export function VortexCanvas(props: VortexCanvasProps) {
       const refreshQueue = [...cardEntries];
       const flushFontBatch = () => {
         if (disposed || refreshQueue.length === 0) return;
-        const batch = refreshQueue.splice(0, 2);
-        for (const entry of batch) {
+        const entry = refreshQueue.shift();
+        if (entry) {
           if (!entry.hasDrawn) {
             ensureCardTexture(entry);
           } else {
@@ -309,10 +330,10 @@ export function VortexCanvas(props: VortexCanvasProps) {
           }
         }
         if (refreshQueue.length > 0) {
-          fontRefreshTimer = window.setTimeout(flushFontBatch, 24);
+          fontRefreshTimer = scheduleIdleSlice(flushFontBatch, 32);
         }
       };
-      fontRefreshTimer = window.setTimeout(flushFontBatch, 32);
+      fontRefreshTimer = scheduleIdleSlice(flushFontBatch, 48);
     });
 
     // State variables for animation loop
@@ -841,8 +862,8 @@ export function VortexCanvas(props: VortexCanvasProps) {
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
-      clearTimeout(deferredTimer);
-      clearTimeout(fontRefreshTimer);
+      cancelIdleSlice(deferredTimer);
+      cancelIdleSlice(fontRefreshTimer);
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
       document.removeEventListener('visibilitychange', onVisibilityChange);

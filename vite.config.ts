@@ -41,6 +41,10 @@ export default defineConfig(() => {
             if (id.includes('node_modules/three')) return 'vendor-three';
             if (id.includes('node_modules/pdf-lib')) return 'vendor-pdf';
             if (id.includes('node_modules/jszip')) return 'vendor-zip';
+            if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) {
+              return 'vendor-firebase';
+            }
+            if (id.includes('node_modules/react-router')) return 'vendor-router';
           },
         },
       },

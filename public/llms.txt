@@ -1,12 +1,14 @@
 # Pico Tools
 
-> Free online PDF, image, AI writing, developer, and security utilities built with ephemeral in-memory processing, zero watermarks, and zero sign-up walls.
+> Free online PDF, image, AI writing, developer, and security utilities built with ephemeral in-memory processing, zero watermarks, and zero daily limits.
 
-Pico Tools provides 50 browser and serverless utilities at https://www.picotools.tech/. Non-AI file, image, developer, and cryptographic tools process in browser memory or ephemeral buffers with no persistent file storage. AI writing, summarization, translation, rewriting, and vision OCR tools run through `/api/tools/*` backed by Gemini.
+Pico Tools provides 51 browser and serverless utilities at https://www.picotools.tech/. Non-AI file, image, developer, and cryptographic tools process in browser memory or ephemeral buffers with no persistent file storage. AI writing, summarization, translation, rewriting, and vision OCR tools run through `/api/tools/*` backed by Gemini.
 
-## Documentation & Discovery
+## Company, Legal & Discovery
 
-- [Full Sitemap](https://www.picotools.tech/sitemap.xml): XML index of the homepage and all 50 tool pages
+- [About Pico Tools](https://www.picotools.tech/about): Studio overview, benchmarks, and zero daily limit charter
+- [Privacy Policy](https://www.picotools.tech/privacy-policy): Ephemeral 0-byte retention policy and security guarantees
+- [Full Sitemap](https://www.picotools.tech/sitemap.xml): XML index of homepage, About, Privacy Policy, and all 51 tool pages
 - [ARD Manifest](https://www.picotools.tech/.well-known/ard.json): Machine-readable Agentic Resource Discovery catalog
 - [Robots Policy](https://www.picotools.tech/robots.txt): Crawler directives for Pico Tools
 
@@ -15,6 +17,7 @@ Pico Tools provides 50 browser and serverless utilities at https://www.picotools
 - [Merge PDF](https://www.picotools.tech/tools/merge-pdf): Combine multiple PDF documents into one clean PDF
 - [Split PDF](https://www.picotools.tech/tools/split-pdf): Extract page ranges or burst pages into a ZIP archive
 - [Image to PDF](https://www.picotools.tech/tools/image-to-pdf): Convert PNG, JPG, and WebP images into calibrated PDF pages
+- [PDF to Picture](https://www.picotools.tech/tools/pdf-to-image): Render PDF pages into crisp 1x, 2x, or 3x PNG, JPG, or WebP pictures or ZIP archives
 - [PDF Watermark](https://www.picotools.tech/tools/pdf-watermark): Stamp diagonal watermarks and rotate PDF pages
 - [PDF Numberer](https://www.picotools.tech/tools/pdf-page-numbers): Add configurable page numbers across PDF documents
 - [PDF Metadata](https://www.picotools.tech/tools/pdf-metadata): Inspect, edit, or scrub embedded PDF metadata tags

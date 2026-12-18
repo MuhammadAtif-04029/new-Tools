@@ -543,7 +543,7 @@ export function WebsiteSections({
             <div>
               <p className="tw-eyebrow">01. Complete Utility Index · {tools.length} Live Tools</p>
               <h2 id="catalog-heading" className="tw-h2">
-                Fifty focused tools, zero sign-up walls.
+                {tools.length} focused tools, zero daily limits.
               </h2>
             </div>
             <p className="tw-lead">
@@ -756,8 +756,8 @@ export function WebsiteSections({
               <h3 className="tw-proof-title">Built on real codecs, never simulated mocks.</h3>
               <p className="tw-proof-copy">
                 35 server codecs &amp; AI endpoints run directly on Node powered by pdf-lib, Jimp,
-                JSZip, QRCode, Marked, and Gemini, paired with 15 zero-latency Browser Canvas &amp;
-                Web Crypto tools.
+                JSZip, QRCode, Marked, and Gemini, paired with 16 zero-latency Browser Canvas,
+                PDF.js &amp; Web Crypto tools.
               </p>
 
               <div className="tw-proof-metrics">
@@ -1015,6 +1015,11 @@ export function WebsiteSections({
             <h3 className="tw-footer-heading">Featured Utilities</h3>
             <ul className="tw-footer-links">
               <li>
+                <Link to="/tools/pdf-to-image" state={{ surface: 'modal' }}>
+                  PDF to Picture
+                </Link>
+              </li>
+              <li>
                 <Link to="/tools/merge-pdf" state={{ surface: 'modal' }}>
                   Merge PDF
                 </Link>
@@ -1033,6 +1038,24 @@ export function WebsiteSections({
                 <Link to="/tools/hash-generator" state={{ surface: 'modal' }}>
                   SHA Hasher
                 </Link>
+              </li>
+            </ul>
+          </div>
+
+          <div className="tw-footer-col">
+            <h3 className="tw-footer-heading">Company &amp; Legal</h3>
+            <ul className="tw-footer-links">
+              <li>
+                <Link to="/about">About Us</Link>
+              </li>
+              <li>
+                <Link to="/privacy-policy">Privacy Policy</Link>
+              </li>
+              <li>
+                <a href="/sitemap.xml">XML Sitemap</a>
+              </li>
+              <li>
+                <a href="/llms.txt">LLMs Guide</a>
               </li>
             </ul>
           </div>
